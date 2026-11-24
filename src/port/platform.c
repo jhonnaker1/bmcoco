@@ -1679,6 +1679,7 @@ void bmcoco_main(void)
 
 		xroar_run(EVENT_MS(10));
 		cartbus_frame();
+		bmcoco_becker_frame();
 		bmcoco_rs232_frame();
 		bmcoco_hires_frame();
 		pace();

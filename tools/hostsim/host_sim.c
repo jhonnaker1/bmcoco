@@ -80,6 +80,10 @@
 #include "xroar.h"
 #include "live.h"
 
+/* Sends made, and their bytes: each would be a packet of its own on the
+   Pi (Circle sends each one as a TCP segment). */
+static long tcp_sends, tcp_bytes;
+
 /* From src/port/platform.c, called by the web UI on the Pi. */
 void bmcoco_request_power(int power_off);
 void bmcoco_request_coldstart(void);
@@ -684,6 +688,7 @@ static void run_script(void)
 			fprintf(stderr, "%s\n", found ? "" : " not found");
 		} else if (strcmp(cmd, "quit") == 0) {
 			fprintf(stderr, "[sim] %ld yields between frames\n", yields);
+			fprintf(stderr, "[sim] %ld TCP sends, %ld bytes\n", tcp_sends, tcp_bytes);
 			fprintf(stderr, "[sim] quit at frame %ld (%.2f s)\n", frame, now);
 			exit(0);
 		}
@@ -876,6 +881,10 @@ int host_tcp_send(int connection, const void *buffer, unsigned size)
 #else
 	sent = send(connection, buffer, size, MSG_DONTWAIT);
 #endif
+	if (sent > 0) {
+		tcp_sends++;
+		tcp_bytes += sent;
+	}
 	if (sent >= 0)
 		return (int) sent;
 	return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? 0 : -1;

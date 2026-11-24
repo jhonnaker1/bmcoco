@@ -1,3 +1,18 @@
+## 0.5.15 – unreleased
+
+- Fixed: with a FujiNet device as the DriveWire server, over Wi-Fi, BMCoco
+  or the FujiNet could hang (in CONFIG's file browser, say), with CRC
+  errors. The Becker port sent each byte the CoCo wrote as a network
+  packet of its own (a sector written was 263 of them); a FujiNet drops
+  some of a flood of packets that small, and sending them again took
+  longer than it waits for a command. What the CoCo writes is now sent
+  together when it reads the port for the reply, or at the end of the
+  frame: booting FujiNet's CONFIG and opening its file browser, 549 sends
+  rather than 2083. While a reply comes, the network is looked at every
+  half millisecond until a quarter of a second after the last of it, not
+  only until the first of it
+- Tests: the stand-in FujiNet gets the 15 bytes of its test in 4 sends
+
 ## 0.5.14 – 2026-11-20
 
 - A FujiNet can be the DriveWire server, through the Becker port (*DriveWire*,

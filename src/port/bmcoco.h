@@ -114,6 +114,9 @@ void cartbus_frame(void);
 struct cart *cartbus_cart(void);
 unsigned cartbus_generation(void);
 
+/* becker.c: sends what the CoCo wrote to the Becker port, once a frame. */
+void bmcoco_becker_frame(void);
+
 /* menu.c */
 void bmcoco_menu(void);
 /* Starts following XRoar's state; from the user interface module. */

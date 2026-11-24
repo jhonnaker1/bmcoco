@@ -18,8 +18,14 @@
  *  - It connects once the Pi has a network address, and if the server
  *    can't be reached it tries again 10 seconds later, whenever the CoCo
  *    looks at the port; a server that closes the connection is the same.
- *    What the CoCo wrote before it connected (up to 16 bytes) is sent
+ *    What the CoCo wrote before it connected (up to 512 bytes) is sent
  *    then.
+ *  - What the CoCo writes is gathered and sent together, once it reads the
+ *    port (for the reply), or at the end of the frame: the CoCo writes a
+ *    byte at a time, and sent as it came each would be a network packet of
+ *    its own, a sector written 263 of them. A FujiNet on Wi-Fi drops some
+ *    of a flood of packets that small, and waiting for them to be sent
+ *    again broke its commands (CRC errors, hangs).
  *  - Connecting happens in the background (host_run_in_background), as
  *    Circle has no non-blocking connect, and a server that doesn't answer
  *    (no DriveWire server at that address) takes Circle about 3 minutes
@@ -29,7 +35,9 @@
  *    the emulator lets it, once a frame, so a request and its reply would
  *    take one or two frames each, slower than a serial cable. While the
  *    CoCo waits for a reply, the port lets the network run every half
- *    millisecond (an idea of a BMCoco tester's).
+ *    millisecond (an idea of a BMCoco tester's), for a quarter of a second
+ *    after anything was last sent or came: a reply can come in several
+ *    packets.
  *
  * The server is becker_ip and becker_port in cmdline.txt (or the menu's
  * DriveWire page): XRoar's -becker-ip and -becker-port.
@@ -54,10 +62,14 @@
 
 #include "../host.h"
 #include "activity.h"
+#include "bmcoco.h"
 #include "dwserver.h"
 
 #define INPUT_BUFFER_SIZE 262
-#define OUTPUT_BUFFER_SIZE 16
+#define OUTPUT_BUFFER_SIZE 512
+/* How long after the last bytes sent or come the port goes on letting the
+   network run while the CoCo waits. */
+#define AWAIT_SECONDS 0.25
 #define RETRY_SECONDS 10.0
 /* How often the network runs while the CoCo waits for a reply. */
 #define POLL_SECONDS 0.0005
@@ -86,7 +98,7 @@ struct becker {
 	uint8_t output_buf[OUTPUT_BUFFER_SIZE];
 	int output_buf_length;
 	int builtin;  /* talking to the built-in server */
-	int awaiting; /* sent something, nothing back yet */
+	double awaiting_until; /* waiting for a reply until then */
 	double last_poll;
 	int bad_port_logged;
 };
@@ -133,7 +145,7 @@ static void disconnect(struct becker *b)
 	b->sockfd = -1;
 	b->input_buf_ptr = b->input_buf_length = 0;
 	b->output_buf_length = 0;
-	b->awaiting = 0;
+	b->awaiting_until = 0.0;
 }
 
 /* The background job: looks up the server and connects to it, which may
@@ -255,7 +267,8 @@ static void fetch_input(struct becker *b)
 	if (got > 0) {
 		b->input_buf_ptr = 0;
 		b->input_buf_length = got;
-		b->awaiting = 0;
+		/* More of the reply may be on its way. */
+		b->awaiting_until = host_time() + AWAIT_SECONDS;
 	} else if (got < 0) {
 		LOG_WARN("Becker port: the DriveWire server closed the connection\n");
 		disconnect(b);
@@ -267,9 +280,11 @@ static void fetch_input(struct becker *b)
 static void poll_network(struct becker *b)
 {
 	double now;
-	if (b->sockfd < 0 || !b->awaiting || b->input_buf_ptr < b->input_buf_length)
+	if (b->sockfd < 0 || b->input_buf_ptr < b->input_buf_length)
 		return;
 	now = host_time();
+	if (now >= b->awaiting_until)
+		return;
 	if (now - b->last_poll < POLL_SECONDS)
 		return;
 	b->last_poll = now;
@@ -286,12 +301,16 @@ static void write_output(struct becker *b)
 	if (sent > 0) {
 		memmove(b->output_buf, b->output_buf + sent, (size_t) (b->output_buf_length - sent));
 		b->output_buf_length -= sent;
-		b->awaiting = 1;
+		b->awaiting_until = host_time() + AWAIT_SECONDS;
 	} else if (sent < 0) {
 		LOG_WARN("Becker port: can't send to the DriveWire server\n");
 		disconnect(b);
 	}
 }
+
+/* The Becker port in use, if any: what it has gathered is sent at the end
+   of each frame. */
+static struct becker *current;
 
 struct becker *becker_open(void)
 {
@@ -301,6 +320,7 @@ struct becker *becker_open(void)
 	b->builtin = -1;
 	if (!use_builtin(b))
 		try_connect(b);
+	current = b;
 	return b;
 }
 
@@ -308,6 +328,8 @@ void becker_close(struct becker *b)
 {
 	if (b == NULL)
 		return;
+	if (current == b)
+		current = NULL;
 	disconnect(b);
 	/* The cartridge is gone (another machine, or taken out): NitrOS-9's
 	   channels on the built-in server go with it, even if the next
@@ -345,6 +367,7 @@ uint8_t becker_read_data(struct becker *b)
 		activity_dw_read(r);
 		return r;
 	}
+	write_output(b);
 	fetch_input(b);
 	if (b->input_buf_ptr >= b->input_buf_length)
 		return 0x00;
@@ -363,7 +386,14 @@ void becker_write_data(struct becker *b, uint8_t D)
 		return;
 	}
 	try_connect(b);
+	if (b->output_buf_length == OUTPUT_BUFFER_SIZE)
+		write_output(b);
 	if (b->output_buf_length < OUTPUT_BUFFER_SIZE)
 		b->output_buf[b->output_buf_length++] = D;
-	write_output(b);
+}
+
+void bmcoco_becker_frame(void)
+{
+	if (current != NULL && current->builtin == 0)
+		write_output(current);
 }

@@ -836,6 +836,11 @@ EOF
     fi
     check_log fujinet "peek FNOK: 01 00 07 08" "the CoCo got READY, no error and the sector"
     activity_shown fujinet dw 0 400 200 100000 "the light shows DW0's sector, not FujiNet's bytes as an error"
+    # The CoCo writes a byte at a time; each command goes out in one send
+    # (on the Pi, one network packet) once it reads the port for the
+    # reply: 4 for the 15 bytes (a FujiNet on Wi-Fi drops some of a flood
+    # of one byte packets, and its commands broke).
+    check_log fujinet "4 TCP sends, 15 bytes" "the CoCo's bytes go out a command at a time, not a byte at a time"
 
     echo "The built-in DriveWire server"
     # No server address: the Becker port talks to BMCoco's own server,
