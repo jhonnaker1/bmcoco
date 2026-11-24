@@ -474,6 +474,7 @@ web UI.
 | `splash`            | `0`, `1`                     | `1`      | The start-up screen (BMCoco's name and version, for 1.5 s) |
 | `rs232`             | `0`, `1`                     | `1`      | The RS-232 Pak with a virtual modem, beside the cartridge (Cartridge, RS-232 Pak) |
 | `becker_ip`, `becker_port` | address, port         | none (built in), `65504` | The Becker port's DriveWire server on another computer |
+| `becker_log`        | `0`, `1`                     | `0`      | Log what goes to and from a DriveWire server on another computer (a FujiNet, say), with the time in ms: each send, each reply and how long it took, and replies not come within half a second. For finding where a server is slow or out of step; needs `enable_logging` (see Logging) |
 | `dw0` ... `dw3`     | paths                        | none     | The built-in DriveWire server's disk images (the menu's *DriveWire*) |
 | `gpio_joysticks`    | `0`, `1`                     | `0`      | Joysticks on the GPIO header |
 | `enable_logging`    | `off`, `uart`, `file`        | `off`    | Where the log goes (see Logging) |

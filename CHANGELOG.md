@@ -11,7 +11,13 @@
   rather than 2083. While a reply comes, the network is looked at every
   half millisecond until a quarter of a second after the last of it, not
   only until the first of it
-- Tests: the stand-in FujiNet gets the 15 bytes of its test in 4 sends
+- `becker_log=1` in `cmdline.txt` logs what goes to and from a DriveWire
+  server on another computer, with the time in ms: each send (its first
+  16 bytes), each part of a reply (its first 8) and how long after the
+  send it came, and a reply not come within half a second. For finding
+  where a FujiNet on Wi-Fi, say, is slow or out of step
+- Tests: the stand-in FujiNet gets the 15 bytes of its test in 4 sends;
+  becker_log's lines
 
 ## 0.5.14 – 2026-11-20
 

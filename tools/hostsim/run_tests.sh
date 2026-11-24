@@ -825,7 +825,7 @@ EOF
     sleep 1
     (cd "$OUT/fujinet" && printf '220 shot dw.ppm\n221 peek FNOK 4\n222 quit\n' | \
         BMCOCO_REFRESH=60 BMCOCO_IP=127.0.0.1 \
-        BMCOCO_CMDLINE="root=. machine=coco2bus webui=0 becker_ip=127.0.0.1 becker_port=65512" "$SIM" > log.txt 2>&1)
+        BMCOCO_CMDLINE="root=. machine=coco2bus webui=0 becker_ip=127.0.0.1 becker_port=65512 becker_log=1" "$SIM" > log.txt 2>&1)
     kill $server 2>/dev/null
     wait $server 2>/dev/null
     if grep -q "ready" "$OUT/fujinet/server.log" && grep -q "fuji 52" "$OUT/fujinet/server.log" \
@@ -841,6 +841,11 @@ EOF
     # reply: 4 for the 15 bytes (a FujiNet on Wi-Fi drops some of a flood
     # of one byte packets, and its commands broke).
     check_log fujinet "4 TCP sends, 15 bytes" "the CoCo's bytes go out a command at a time, not a byte at a time"
+    # becker_log=1 logs each send and reply, for finding where a server is
+    # slow or out of step.
+    check_log fujinet "Becker [0-9.]+ ms: sent 2: e2 00$" "becker_log: a send and its bytes"
+    check_log fujinet "Becker [0-9.]+ ms: got 1 \([0-9.]+ ms after the send\): 01$" "becker_log: the reply and how long it took"
+    check_log fujinet "Becker [0-9.]+ ms: got 256 .*: 07 08 09 0a 0b 0c 0d 0e \.\.\.$" "becker_log: a sector's first bytes"
 
     echo "The built-in DriveWire server"
     # No server address: the Becker port talks to BMCoco's own server,

@@ -40,7 +40,12 @@
  *    packets.
  *
  * The server is becker_ip and becker_port in cmdline.txt (or the menu's
- * DriveWire page): XRoar's -becker-ip and -becker-port.
+ * DriveWire page): XRoar's -becker-ip and -becker-port. becker_log=1 logs
+ * what goes to and from a server on another computer, with the time in
+ * milliseconds: each send (its first 16 bytes), each part of a reply (its
+ * first 8) and how long after the last send it came, and a reply not come
+ * within half a second; for finding where a server (a FujiNet on Wi-Fi,
+ * say) is slow or out of step.
  *
  * This file is part of BMCoco, a bare metal Tandy Color Computer emulator for
  * the Raspberry Pi. See LICENSE for licensing details.
@@ -101,6 +106,9 @@ struct becker {
 	double awaiting_until; /* waiting for a reply until then */
 	double last_poll;
 	int bad_port_logged;
+	int log;              /* becker_log=1 */
+	double last_send;     /* when something was last sent (becker_log) */
+	int late_logged;      /* the wait for a reply has been logged */
 };
 
 /* TRUE if the server is the built-in one. Looked at each time, so that
@@ -258,6 +266,19 @@ static void try_connect(struct becker *b)
 
 static void write_output(struct becker *b);
 
+/* becker_log=1: one line, the time in ms, WHAT and up to MAX of the N
+   bytes. */
+static void log_bytes(const char *what, const uint8_t *data, int n, int max, const char *extra)
+{
+	char hex[3 * 16 + 1];
+	int i, len = 0;
+	for (i = 0; i < n && i < max && i < 16; i++)
+		len += snprintf(hex + len, sizeof hex - len, " %02x", data[i]);
+	hex[len] = '\0';
+	LOG_PRINT("Becker %.1f ms: %s %d%s:%s%s\n", host_time() * 1000.0, what, n,
+	          extra, hex, n > max ? " ..." : "");
+}
+
 static void fetch_input(struct becker *b)
 {
 	int got;
@@ -265,6 +286,13 @@ static void fetch_input(struct becker *b)
 		return;
 	got = host_tcp_recv(b->sockfd, b->input_buf, INPUT_BUFFER_SIZE);
 	if (got > 0) {
+		if (b->log) {
+			char after[40];
+			snprintf(after, sizeof after, " (%.1f ms after the send)",
+			         (host_time() - b->last_send) * 1000.0);
+			log_bytes("got", b->input_buf, got, 8, after);
+			b->late_logged = 0;
+		}
 		b->input_buf_ptr = 0;
 		b->input_buf_length = got;
 		/* More of the reply may be on its way. */
@@ -299,6 +327,11 @@ static void write_output(struct becker *b)
 		return;
 	sent = host_tcp_send(b->sockfd, b->output_buf, (unsigned) b->output_buf_length);
 	if (sent > 0) {
+		if (b->log) {
+			log_bytes("sent", b->output_buf, sent, 16, "");
+			b->last_send = host_time();
+			b->late_logged = 0;
+		}
 		memmove(b->output_buf, b->output_buf + sent, (size_t) (b->output_buf_length - sent));
 		b->output_buf_length -= sent;
 		b->awaiting_until = host_time() + AWAIT_SECONDS;
@@ -318,6 +351,7 @@ struct becker *becker_open(void)
 	*b = (struct becker){0};
 	b->sockfd = -1;
 	b->builtin = -1;
+	b->log = host_option_int("becker_log", 0) != 0;
 	if (!use_builtin(b))
 		try_connect(b);
 	current = b;
@@ -354,6 +388,12 @@ uint8_t becker_read_status(struct becker *b)
 	write_output(b);   /* anything written before it connected */
 	fetch_input(b);
 	poll_network(b);
+	if (b->log && !b->late_logged && b->sockfd >= 0 && b->last_send > 0.0
+	    && b->input_buf_ptr >= b->input_buf_length && host_time() - b->last_send > 0.5) {
+		/* The CoCo is looking for a reply that hasn't come. */
+		LOG_PRINT("Becker %.1f ms: no reply 0.5 s after the last send\n", host_time() * 1000.0);
+		b->late_logged = 1;
+	}
 	return b->input_buf_ptr < b->input_buf_length ? 0x02 : 0x00;
 }
 
