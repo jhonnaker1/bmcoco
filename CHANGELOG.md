@@ -11,6 +11,13 @@
   rather than 2083. While a reply comes, the network is looked at every
   half millisecond until a quarter of a second after the last of it, not
   only until the first of it
+- Fixed: with a FujiNet on Wi-Fi as the DriveWire server, CRC errors,
+  and then hangs. A friend's `becker_log` showed the CoCo's checksum for a
+  sector sent at once but answered with FujiNet's CRC error a second
+  later: a packet from the Pi lost on Wi-Fi was sent again only after
+  Circle's minimum of 1 s, and FujiNet waits at most 500 ms for each byte;
+  the late bytes then put the two out of step. TCP now sends a lost packet
+  again after 200 ms at least, as Linux does (a Circle patch)
 - `becker_log=1` in `cmdline.txt` logs what goes to and from a DriveWire
   server on another computer, with the time in ms: each send (its first
   16 bytes), each part of a reply (its first 8) and how long after the
