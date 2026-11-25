@@ -162,6 +162,11 @@ int host_tcp_connect(const char *host, const char *port);
 int host_tcp_recv(int connection, void *buffer, unsigned size);
 int host_tcp_send(int connection, const void *buffer, unsigned size);
 void host_tcp_close(int connection);
+/* After a lost packet, sends it again no sooner than MS milliseconds
+   (TCP's minimum retransmission timeout; Circle's default is 1 s, as RFC
+   6298 has it): for a connection to a server that gives up sooner (a
+   FujiNet waits 500 ms for each byte of a command). */
+void host_tcp_set_min_resend(int connection, unsigned ms);
 /* Closes every connection (but those still being made), and waits a
    moment for the far ends to be told: before a reboot or shut down, so
    that a server isn't left holding a connection nobody will use (a

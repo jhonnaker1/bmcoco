@@ -841,6 +841,9 @@ EOF
     # reply: 4 for the 15 bytes (a FujiNet on Wi-Fi drops some of a flood
     # of one byte packets, and its commands broke).
     check_log fujinet "4 TCP sends, 15 bytes" "the CoCo's bytes go out a command at a time, not a byte at a time"
+    # A lost packet is sent again after 300 ms at least, within FujiNet's
+    # 500 ms wait for each byte (Circle's default is 1 s).
+    check_log fujinet "lost packets sent again after 300 ms at least" "the connection resends lost packets sooner than Circle's 1 s"
     # becker_log=1 logs each send and reply, for finding where a server is
     # slow or out of step.
     check_log fujinet "Becker [0-9.]+ ms: sent 2: e2 00$" "becker_log: a send and its bytes"

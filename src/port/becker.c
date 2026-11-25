@@ -76,6 +76,8 @@
    network run while the CoCo waits. */
 #define AWAIT_SECONDS 0.25
 #define RETRY_SECONDS 10.0
+/* The least time before a lost packet is sent again (see try_connect()). */
+#define BECKER_MIN_RESEND_MS 300
 /* How often the network runs while the CoCo waits for a reply. */
 #define POLL_SECONDS 0.0005
 
@@ -221,6 +223,13 @@ static void try_connect(struct becker *b)
 		if (c->fd >= 0) {
 			b->sockfd = c->fd;
 			b->failed_logged = 0;
+			/* A FujiNet waits at most 500 ms for each byte of a
+			   command: a packet lost on Wi-Fi has to be sent again
+			   sooner than Circle's 1 s, or the command fails (CRC
+			   errors) and the two go out of step (hangs). 300 ms is
+			   above the time most peers hold back an ACK (Windows
+			   200 ms, an ESP32's lwIP 250 ms). */
+			host_tcp_set_min_resend(b->sockfd, BECKER_MIN_RESEND_MS);
 			LOG_PRINT("Becker port: connected to DriveWire server %s:%s\n", c->host, c->port);
 		} else if (!b->failed_logged) {
 			if (c->no_host)

@@ -890,6 +890,13 @@ int host_tcp_send(int connection, const void *buffer, unsigned size)
 	return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? 0 : -1;
 }
 
+/* The PC's own TCP decides when it sends a lost packet again: only noted. */
+void host_tcp_set_min_resend(int connection, unsigned ms)
+{
+	fprintf(stderr, "[sim] connection %d: lost packets sent again after %u ms at least\n",
+	        connection, ms);
+}
+
 void host_tcp_close(int connection)
 {
 	if (connection >= 0) {

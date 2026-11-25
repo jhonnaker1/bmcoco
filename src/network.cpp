@@ -514,6 +514,14 @@ extern "C" int host_tcp_send(int connection, const void *buffer, unsigned size) 
   return sent < 0 ? -1 : sent;
 }
 
+extern "C" void host_tcp_set_min_resend(int connection, unsigned ms) {
+  TcpConnection *c = TcpSlot(connection);
+  if (c != 0) {
+    // circle_tcp_min_rto_option_patch.diff
+    c->socket->SetOptionMinRetransmissionTimeout(ms * 1000);
+  }
+}
+
 extern "C" void host_tcp_close(int connection) {
   TcpConnection *c = TcpSlot(connection);
   if (c != 0) {

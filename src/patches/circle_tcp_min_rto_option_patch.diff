@@ -1,0 +1,210 @@
+--- a/include/circle/net/netconnection.h
++++ b/include/circle/net/netconnection.h
+@@ -65,6 +65,7 @@ public:
+ 
+ 	virtual int SetOptionReceiveTimeout (unsigned nMicroSeconds) = 0;
+ 	virtual int SetOptionSendTimeout (unsigned nMicroSeconds) = 0;
++	virtual int SetOptionMinRetransmissionTimeout (unsigned nMicroSeconds) = 0;
+ 
+ 	virtual int SetOptionBroadcast (boolean bAllowed) = 0;
+ 
+--- a/include/circle/net/retranstimeoutcalc.h
++++ b/include/circle/net/retranstimeoutcalc.h
+@@ -32,6 +32,8 @@ public:
+ 
+ 	unsigned GetRTO (void) const;
+ 
++	void SetMinRTO (unsigned nMinRTO);		// 0 for the default (RFC 6298: 1 second)
++
+ 	void Initialize (u32 nISN, unsigned nMaxWindow, unsigned nMinMSS);
+ 
+ 	void SegmentSent (u32 nSequenceNumber, u32 nLength = 1);
+@@ -63,6 +65,7 @@ private:
+ 	unsigned m_nMaxWindow;
+ 	unsigned m_nMinMSS;
+ 	unsigned m_nRTO;
++	unsigned m_nMinRTO;
+ 
+ 	boolean m_bFirstMeasurement;
+ 	unsigned m_nSRTT;
+--- a/include/circle/net/socket.h
++++ b/include/circle/net/socket.h
+@@ -114,6 +114,16 @@ public:
+ 	/// \note The timeout applies only, when the flag MSG_DONTWAIT is not used.
+ 	int SetOptionSendTimeout (unsigned nMicroSeconds);
+ 
++	/// \brief Set the minimum retransmission timeout (RTO) of a TCP connection
++	/// \param nMicroSeconds Minimum RTO in us (or 0 for the default of 1 second)
++	/// \return Status (0 success, < 0 on error)
++	/// \note RFC 6298 recommends 1 second, which is the default. With a peer, which waits
++	///	   less than that for the remaining data of a request, a single lost segment fails
++	///	   the request. Other TCP stacks use less (e.g. Linux 200 ms). Values below the
++	///	   peer's delayed ACK time (often 200 ms) may cause spurious retransmissions.
++	/// \note Call this after Connect() or Accept(). Only supported on TCP sockets.
++	int SetOptionMinRetransmissionTimeout (unsigned nMicroSeconds);
++
+ 	/// \brief Call this with bAllowed == TRUE after Bind() or Connect() to be able\n
+ 	/// to send and receive broadcast messages (ignored on TCP socket)
+ 	/// \param bAllowed Sending and receiving broadcast messages allowed on this socket? (default FALSE)
+--- a/include/circle/net/tcpconnection.h
++++ b/include/circle/net/tcpconnection.h
+@@ -92,6 +92,7 @@ public:
+ 
+ 	int SetOptionReceiveTimeout (unsigned nMicroSeconds);
+ 	int SetOptionSendTimeout (unsigned nMicroSeconds);
++	int SetOptionMinRetransmissionTimeout (unsigned nMicroSeconds);
+ 
+ 	int SetOptionBroadcast (boolean bAllowed);
+ 
+--- a/include/circle/net/tcprejector.h
++++ b/include/circle/net/tcprejector.h
+@@ -50,6 +50,7 @@ public:
+ 			 CIPAddress *pForeignIP, u16 *pForeignPort)	{ return -1; }
+ 	int SetOptionReceiveTimeout (unsigned nMicroSeconds)		{ return -1; }
+ 	int SetOptionSendTimeout (unsigned nMicroSeconds)		{ return -1; }
++	int SetOptionMinRetransmissionTimeout (unsigned nMicroSeconds)	{ return -1; }
+ 	int SetOptionBroadcast (boolean bAllowed)			{ return -1; }
+ 	int SetOptionAddMembership (const CIPAddress &rGroupAddress)	{ return -1; }
+ 	int SetOptionDropMembership (const CIPAddress &rGroupAddress)	{ return -1; }
+--- a/include/circle/net/transportlayer.h
++++ b/include/circle/net/transportlayer.h
+@@ -64,6 +64,7 @@ public:
+ 
+ 	int SetOptionReceiveTimeout (unsigned nMicroSeconds, int hConnection);
+ 	int SetOptionSendTimeout (unsigned nMicroSeconds, int hConnection);
++	int SetOptionMinRetransmissionTimeout (unsigned nMicroSeconds, int hConnection);
+ 
+ 	int SetOptionBroadcast (boolean bAllowed, int hConnection);
+ 
+--- a/include/circle/net/udpconnection.h
++++ b/include/circle/net/udpconnection.h
+@@ -57,6 +57,7 @@ public:
+ 
+ 	int SetOptionReceiveTimeout (unsigned nMicroSeconds);
+ 	int SetOptionSendTimeout (unsigned nMicroSeconds);
++	int SetOptionMinRetransmissionTimeout (unsigned nMicroSeconds);
+ 
+ 	int SetOptionBroadcast (boolean bAllowed);
+ 
+--- a/lib/net/retranstimeoutcalc.cpp
++++ b/lib/net/retranstimeoutcalc.cpp
+@@ -46,6 +46,7 @@ CRetransmissionTimeoutCalculator::CRetransmissionTimeoutCalculator (void)
+ 	m_nMaxWindow (0),
+ 	m_nMinMSS (0),
+ 	m_nRTO (INITIAL_RTO),
++	m_nMinRTO (MIN_RTO),
+ 	m_bFirstMeasurement (TRUE),
+ 	m_nSegmentMapSize (0),
+ 	m_SegmentMap (0)
+@@ -66,6 +67,24 @@ unsigned CRetransmissionTimeoutCalculator::GetRTO (void) const
+ 	return m_nRTO;
+ }
+ 
++void CRetransmissionTimeoutCalculator::SetMinRTO (unsigned nMinRTO)
++{
++	if (nMinRTO == 0)
++	{
++		nMinRTO = MIN_RTO;
++	}
++	else if (nMinRTO > MAX_RTO)
++	{
++		nMinRTO = MAX_RTO;
++	}
++
++	m_SpinLock.Acquire ();
++
++	m_nMinRTO = nMinRTO;
++
++	m_SpinLock.Release ();
++}
++
+ void CRetransmissionTimeoutCalculator::Initialize (u32 nISN, unsigned nMaxWindow, unsigned nMinMSS)
+ {
+ 	assert (nMinMSS >= 2);
+@@ -219,9 +238,9 @@ void CRetransmissionTimeoutCalculator::Calculate (unsigned nRTT)
+ 	}
+ 	m_nRTO = m_nSRTT + nMax;
+ 
+-	if (m_nRTO < MIN_RTO)
++	if (m_nRTO < m_nMinRTO)
+ 	{
+-		m_nRTO = MIN_RTO;
++		m_nRTO = m_nMinRTO;
+ 	}
+ 	else if (m_nRTO > MAX_RTO)
+ 	{
+--- a/lib/net/socket.cpp
++++ b/lib/net/socket.cpp
+@@ -474,6 +474,17 @@ int CSocket::SetOptionSendTimeout (unsigned nMicroSeconds)
+ 	return m_pTransportLayer->SetOptionSendTimeout (nMicroSeconds, m_hConnection);
+ }
+ 
++int CSocket::SetOptionMinRetransmissionTimeout (unsigned nMicroSeconds)
++{
++	if (m_hConnection < 0)
++	{
++		return -NET_ERROR_NOT_CONNECTED;
++	}
++
++	assert (m_pTransportLayer != 0);
++	return m_pTransportLayer->SetOptionMinRetransmissionTimeout (nMicroSeconds, m_hConnection);
++}
++
+ int CSocket::SetOptionBroadcast (boolean bAllowed)
+ {
+ 	if (m_nProtocol != IPPROTO_UDP)		// ignore, when called for TCP
+--- a/lib/net/tcpconnection.cpp
++++ b/lib/net/tcpconnection.cpp
+@@ -574,6 +574,16 @@ int CTCPConnection::SetOptionSendTimeout (unsigned nMicroSeconds)
+ 	return 0;
+ }
+ 
++int CTCPConnection::SetOptionMinRetransmissionTimeout (unsigned nMicroSeconds)
++{
++	// to HZ units, rounded up
++	unsigned nTicks = (nMicroSeconds + 1000000 / HZ - 1) / (1000000 / HZ);
++
++	m_RTOCalculator.SetMinRTO (nTicks);
++
++	return 0;
++}
++
+ int CTCPConnection::SetOptionBroadcast (boolean bAllowed)
+ {
+ 	return 0;
+--- a/lib/net/transportlayer.cpp
++++ b/lib/net/transportlayer.cpp
+@@ -420,6 +420,19 @@ int CTransportLayer::SetOptionSendTimeout (unsigned nMicroSeconds, int hConnecti
+ 	return ((CNetConnection *) m_pConnection[hConnection])->SetOptionSendTimeout (nMicroSeconds);
+ }
+ 
++int CTransportLayer::SetOptionMinRetransmissionTimeout (unsigned nMicroSeconds, int hConnection)
++{
++	assert (hConnection >= 0);
++	if (   hConnection >= (int) m_pConnection.GetCount ()
++	    || m_pConnection[hConnection] == 0)
++	{
++		return -NET_ERROR_NOT_CONNECTED;
++	}
++
++	return ((CNetConnection *) m_pConnection[hConnection])->SetOptionMinRetransmissionTimeout (
++		nMicroSeconds);
++}
++
+ int CTransportLayer::SetOptionBroadcast (boolean bAllowed, int hConnection)
+ {
+ 	assert (hConnection >= 0);
+--- a/lib/net/udpconnection.cpp
++++ b/lib/net/udpconnection.cpp
+@@ -362,6 +362,11 @@ int CUDPConnection::SetOptionSendTimeout (unsigned nMicroSeconds)
+ 	return 0;
+ }
+ 
++int CUDPConnection::SetOptionMinRetransmissionTimeout (unsigned nMicroSeconds)
++{
++	return -NET_ERROR_OPERATION_NOT_SUPPORTED;
++}
++
+ int CUDPConnection::SetOptionBroadcast (boolean bAllowed)
+ {
+ 	m_bBroadcastsAllowed = bAllowed;
