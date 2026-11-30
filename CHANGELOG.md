@@ -1,4 +1,4 @@
-## 0.5.15 – unreleased
+## 0.5.15 – 2026-11-30
 
 - Rotation (Video, Rotation; `rotate` in `cmdline.txt`): the picture
   turned 90, 180 or 270 degrees clockwise, for a game drawn on its side for
