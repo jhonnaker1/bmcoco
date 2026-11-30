@@ -96,6 +96,9 @@ int osd_browse(const char *title, char *dir, size_t dir_size,
 void osd_notify(const char *text);
 /* Called by the video output each frame: draws the notification, if any. */
 void osd_draw_notification(uint16_t *fb, int pitch_px, int w, int h);
+/* The disk line and notifications drawn for a picture on its side (its
+   pixels twice as wide as high), or not. */
+void osd_overlay_portrait(int on);
 
 /* The disk activity line (see platform.c), drawn on the picture. */
 void osd_draw_disk_status(uint16_t *fb, int pitch_px, int w, int h,

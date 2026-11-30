@@ -83,7 +83,7 @@ with it.
 | Memory         | The machine's RAM: 128K, 512K, 1M or 2M for a CoCo 3; 4K, 16K, 32K or 64K for a CoCo 1 (*Tandy CoCo*); 16K to 64K for a CoCo 2B or a Dragon (no CoCo 2 had 4K). The machine is reset with it, and it is kept for that machine. A 4K CoCo 1 has only Color BASIC, as the real one did (see ROMs) |
 | ROMs           | The ROM files the machine has loaded; for a CoCo 1 or 2, which Color BASIC (1.0 to 1.3, those in `roms`, or the newest) and whether it has Extended BASIC. Kept for that machine. Below 16K, Extended BASIC and the Disk BASIC cartridge are left out unless Extended BASIC is ticked (they need 16K), and Color BASIC 1.2 is taken over 1.3, which doesn't start in 4K |
 | Joysticks      | What is plugged into each joystick port, which gamepad is which joystick, GPIO joysticks, and a joystick test |
-| Video          | TV input (composite with artifact colours, S-Video, or RGB, offered for the CoCo 3 only), the artifact colour renderer, how much border to show, the screen size (smaller for a TV that cuts off the edges), the frame lock, the resolution (Pi 5), the CRT effect and its curvature, smooth scaling |
+| Video          | TV input (composite with artifact colours, S-Video, or RGB, offered for the CoCo 3 only), the artifact colour renderer, how much border to show, the screen size (smaller for a TV that cuts off the edges), the rotation (for a game drawn on its side), the frame lock, the resolution (Pi 5), the CRT effect and its curvature, smooth scaling |
 | Keyboard       | Typed characters on or off, and the PC keyboard's layout |
 | Sound          | Volume, and HDMI or the headphone jack |
 | Network        | Ethernet or Wi-Fi, and the web UI (see below) |
@@ -449,6 +449,7 @@ web UI.
 | `aspect`            | number                       | `1.0`    | Multiplies the width of the picture |
 | `disk_activity`     | `0`, `1`                     | `1`      | While a floppy disk, a hard disk or a DriveWire drive is read or written, show the drive and sector at the bottom left (Disk Drives, Show Disk Activity) |
 | `scale`             | 0.1 to 1.0                   | `1.0`    | Height of the picture as a fraction of the screen (Video, Screen Size; less for a TV that cuts off the edges) |
+| `rotate`            | `0`, `90`, `180`, `270`      | `0`      | Turn the picture clockwise (Video, Rotation): for a game drawn on its side for a monitor turned on its side, as arcade games were (Glen Hewlett's Space Invaders), so that it plays on a monitor that stays as it is. 90 and 270 show it upright, narrow, in the middle of the screen; changing to or from them takes a reboot. The mouse turns with it; joysticks don't need to |
 | `smooth`            | `0`, `1`                     | `0`      | Bilinear filtering instead of sharp pixels |
 | `crt_shader`        | `0`, `1`                     | `0`      | CRT look (scanlines) from BMC64 |
 | `crt_curvature`     | `0`, `1`                     | `0`      | With `crt_shader`, a curved screen |

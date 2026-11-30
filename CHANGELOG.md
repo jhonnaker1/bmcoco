@@ -1,5 +1,13 @@
 ## 0.5.15 – unreleased
 
+- Rotation (Video, Rotation; `rotate` in `cmdline.txt`): the picture
+  turned 90, 180 or 270 degrees clockwise, for a game drawn on its side for
+  a monitor turned on its side, as arcade games were (Glen Hewlett's Space
+  Invaders), so that it plays on a monitor that stays as it is. The disk
+  line and notifications stay upright, and the mouse turns with the
+  picture. Changing to or from 90 or 270 takes a reboot (the frame buffer
+  is then square); 0 and 180 change at once
+- Tests: each rotation the picture turned, pixel for pixel
 - Fixed: with a FujiNet device as the DriveWire server, over Wi-Fi, BMCoco
   or the FujiNet could hang (in CONFIG's file browser, say), with CRC
   errors. The Becker port sent each byte the CoCo wrote as a network

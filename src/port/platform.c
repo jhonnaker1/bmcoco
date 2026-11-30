@@ -97,8 +97,21 @@ static int option_on(const char *name, int default_value)
 #define FB_W 736
 #define FB_H 288
 
+/* The frame buffer shown (the menu draws in it too), FB_W wide and fb_rows
+   high: FB_H, or FB_W if the picture can be turned on its side. */
 static uint16_t *fb_pixels;
 static int fb_pitch_px;
+static int fb_rows = FB_H;
+
+/* The picture can be turned (the rotate option, Video, Rotation),
+   clockwise, for a game drawn on its side for a monitor turned on its
+   side, as an arcade game's was (Glen Hewlett's Space Invaders, say):
+   0, 90, 180 or 270 degrees. Turned, XRoar draws into pic_pixels, and each
+   frame is turned into the frame buffer; 90 and 270 need the frame buffer
+   square (FB_W x FB_W), and so a reboot to change to or from. */
+static int rotation;
+static uint16_t *pic_pixels;          /* where XRoar draws */
+static uint16_t *pic_own;             /* its own buffer, when turned */
 
 static struct vo_interface *bm_vo;
 static int vp_w = 640, vp_h = 240;  /* XRoar's viewport */
@@ -125,13 +138,55 @@ static int shown_height(void)
 	return vp_60hz ? (vp_h * 5) / 6 : vp_h;
 }
 
+static int sideways(void)
+{
+	return rotation == 90 || rotation == 270;
+}
+
+/* The picture as shown, turned: W x H in the frame buffer. */
+static void shown_size(int *w, int *h)
+{
+	*w = sideways() ? shown_height() : vp_w;
+	*h = sideways() ? vp_w : shown_height();
+}
+
 static void apply_view(void)
 {
 	double aspect = (4.0 / 3.0) * host_option_double("aspect", 1.0);
+	int w, h;
+	shown_size(&w, &h);
 	if (osd_view)
 		host_video_set_view(0, 0, 640, 240, 4.0 / 3.0);
 	else
-		host_video_set_view(0, 0, vp_w, shown_height(), aspect);
+		host_video_set_view(0, 0, w, h, sideways() ? 1.0 / aspect : aspect);
+}
+
+/* XRoar's picture (vp_w x shown_height() in pic_pixels) turned into the
+   frame buffer. */
+static void turn_picture(void)
+{
+	const uint16_t *src = pic_pixels;
+	uint16_t *dst = fb_pixels;
+	int w = vp_w, h = shown_height(), sp = fb_pitch_px, dp = fb_pitch_px, x, y;
+	if (rotation == 0 || src == dst)
+		return;
+	for (y = 0; y < h; y++) {
+		const uint16_t *s = src + y * sp;
+		switch (rotation) {
+		case 90:        /* (x, y) to (h - 1 - y, x) */
+			for (x = 0; x < w; x++)
+				dst[x * dp + (h - 1 - y)] = s[x];
+			break;
+		case 180:       /* to (w - 1 - x, h - 1 - y) */
+			for (x = 0; x < w; x++)
+				dst[(h - 1 - y) * dp + (w - 1 - x)] = s[x];
+			break;
+		default:        /* 270: to (y, w - 1 - x) */
+			for (x = 0; x < w; x++)
+				dst[(w - 1 - x) * dp + y] = s[x];
+			break;
+		}
+	}
 }
 
 void bmcoco_osd_view(int on)
@@ -143,8 +198,38 @@ void bmcoco_osd_view(int on)
 static void clear_framebuffer(void)
 {
 	int y;
-	for (y = 0; y < FB_H; y++)
+	for (y = 0; y < fb_rows; y++)
 		memset(fb_pixels + y * fb_pitch_px, 0, FB_W * 2);
+	if (pic_own != NULL)
+		memset(pic_own, 0, (size_t) FB_H * fb_pitch_px * 2);
+}
+
+int bmcoco_rotation(void)
+{
+	return rotation;
+}
+
+/* Turns the picture DEGREES clockwise (0, 90, 180, 270). Returns FALSE if
+   that needs a reboot (on its side, the frame buffer must be square). */
+int bmcoco_set_rotation(int degrees)
+{
+	int side = degrees == 90 || degrees == 270;
+	if (degrees != 0 && degrees != 90 && degrees != 180 && degrees != 270)
+		degrees = 0;
+	if (side && fb_rows < FB_W)
+		return FALSE;
+	if (degrees != 0 && pic_own == NULL)
+		pic_own = calloc((size_t) FB_H * fb_pitch_px, sizeof *pic_own);
+	if (degrees != 0 && pic_own == NULL)
+		return TRUE;    /* no memory: stays as it is */
+	rotation = degrees;
+	pic_pixels = rotation != 0 ? pic_own : fb_pixels;
+	if (bm_vo != NULL)
+		vo_render_set_buffer(bm_vo->renderer, pic_pixels);
+	osd_overlay_portrait(side);
+	clear_framebuffer();
+	apply_view();
+	return TRUE;
 }
 
 /* Times a few vertical blanks to find the display's refresh rate. */
@@ -507,9 +592,11 @@ static void draw_disk_activity(void)
 		error = other_error;
 		shown = 1;
 	}
-	if (shown)
-		osd_draw_disk_status(fb_pixels, fb_pitch_px, vp_w, shown_height(), text,
-		                     lit, error);
+	if (shown) {
+		int w, h;
+		shown_size(&w, &h);
+		osd_draw_disk_status(fb_pixels, fb_pitch_px, w, h, text, lit, error);
+	}
 }
 
 static void bm_draw(void *sptr)
@@ -519,8 +606,13 @@ static void bm_draw(void *sptr)
 	if (osd_view)
 		return;
 	track_machine_rate();
+	turn_picture();
 	draw_disk_activity();
-	osd_draw_notification(fb_pixels, fb_pitch_px, vp_w, shown_height());
+	{
+		int w, h;
+		shown_size(&w, &h);
+		osd_draw_notification(fb_pixels, fb_pitch_px, w, h);
+	}
 	now = host_time();
 	if (turbo) {
 		/* Show a frame now and then; the rest of the time emulate. */
@@ -582,7 +674,7 @@ static struct vo_interface *bm_vo_new(void)
 	vo_interface_init(vo);
 	vr = vo_render_new(VO_RENDER_FMT_RGB565);
 	vo_set_renderer(vo, vr);
-	vo_render_set_buffer(vr, fb_pixels);
+	vo_render_set_buffer(vr, pic_pixels);
 	vr->buffer_pitch = fb_pitch_px;
 	vr->notify_frame_rate = DELEGATE_AS1(void, bool, bm_notify_frame_rate, vo);
 
@@ -1338,6 +1430,17 @@ static void process_mouse(void)
 		mouse_y = shown_height() / 2.0;
 	}
 	speed = host_option_int("mouse_speed", 100) / 100.0;
+	{
+		/* The picture turned: the mouse moves across the screen, the
+		   pointer across the CoCo's picture. */
+		int sx = dx, sy = dy;
+		switch (rotation) {
+		case 90: dx = sy; dy = -sx; break;
+		case 180: dx = -sx; dy = -sy; break;
+		case 270: dx = -sy; dy = sx; break;
+		default: break;
+		}
+	}
 	mouse_x += dx * speed;
 	mouse_y += dy * speed * 0.5;
 	if (mouse_x < 0.0)
@@ -1601,13 +1704,21 @@ void bmcoco_main(void)
 	int argc, pitch;
 	double last_second, splash_until = 0.0;
 
-	if (host_video_init(FB_W, FB_H, &fb_pixels, &pitch) != 0) {
+	/* Square if the picture is to be turned on its side (rotate=90 or
+	   270): it is then FB_W high. */
+	{
+		int r = host_option_int("rotate", 0);
+		fb_rows = r == 90 || r == 270 ? FB_W : FB_H;
+	}
+	if (host_video_init(FB_W, fb_rows, &fb_pixels, &pitch) != 0) {
 		LOG_ERROR("BMCoco: no display\n");
 		for (;;)
 			host_sleep_us(1000000);
 	}
 	fb_pitch_px = pitch / 2;
+	pic_pixels = fb_pixels;
 	clear_framebuffer();
+	bmcoco_set_rotation(host_option_int("rotate", 0));
 	apply_view();
 	measure_refresh_rate();
 	open_sound();

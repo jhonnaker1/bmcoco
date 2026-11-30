@@ -1142,7 +1142,13 @@ static void choose_screen_size(void)
 
 static void video_menu(void)
 {
-	enum { V_TV, V_CCR, V_PICTURE, V_SIZE, V_VSYNC, V_RESOLUTION, V_SHADER, V_CURVATURE, V_SMOOTH };
+	enum { V_TV, V_CCR, V_PICTURE, V_SIZE, V_ROTATE, V_VSYNC, V_RESOLUTION, V_SHADER,
+	       V_CURVATURE, V_SMOOTH };
+	static const char *const rotations[] = {
+		"Normal", "90: a quarter turn right", "180: upside down",
+		"270: a quarter turn left", NULL
+	};
+	static const char *const rotation_values[] = {"Normal", "90", "180", "270"};
 	/* The Pi 5 only: its firmware ignores hdmi_mode (from BMA800XL). */
 	static const char *const resolutions[] = {"auto", "1920x1080", "1280x720", NULL};
 	static const char *const resolution_names[] = {"Auto", "1920x1080", "1280x720", NULL};
@@ -1163,6 +1169,7 @@ static void video_menu(void)
 			{"Picture Area", enum_description(vo_viewport_list, state.picture),
 			 OSD_ITEM_SUBMENU, V_PICTURE},
 			{"Screen Size", size_text, OSD_ITEM_SUBMENU, V_SIZE},
+			{"Rotation", rotation_values[bmcoco_rotation() / 90], OSD_ITEM_SUBMENU, V_ROTATE},
 			{"Frame Lock", vsync_mode(), OSD_ITEM_SUBMENU, V_VSYNC},
 			{"Resolution", resolution_names[res_index], OSD_ITEM_SUBMENU, V_RESOLUTION},
 			{"CRT Effect (reboot)", NULL, check(setting_on("crt_shader", FALSE)), V_SHADER},
@@ -1180,7 +1187,7 @@ static void video_menu(void)
 		n_items = sizeof(items) / sizeof(items[0]);
 		if (!host_display_resolution_choice()) {
 			/* Resolution is only for the Pi 5 (with video_driver=kms). */
-			for (k = 5; k < n_items - 1; k++)
+			for (k = 6; k < n_items - 1; k++)
 				items[k] = items[k + 1];
 			n_items--;
 		}
@@ -1188,6 +1195,19 @@ static void video_menu(void)
 		switch (chosen) {
 		case V_SIZE:
 			choose_screen_size();
+			break;
+		case V_ROTATE:
+			/* For a game drawn on its side, for a monitor turned on its
+			   side (an arcade game's, say). */
+			i = osd_choose("Rotation", rotations, bmcoco_rotation() / 90);
+			if (i >= 0 && i * 90 != bmcoco_rotation()) {
+				save_setting_int("rotate", i * 90);
+				if (!bmcoco_set_rotation(i * 90)) {
+					reboot_needed = TRUE;
+					osd_message("Turning the picture on its side, or back, "
+					            "takes a reboot.", TRUE);
+				}
+			}
 			break;
 		case V_RESOLUTION:
 			i = osd_choose("Resolution", resolution_names, res_index);

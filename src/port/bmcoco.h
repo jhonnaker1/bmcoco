@@ -45,6 +45,10 @@ uint16_t *bmcoco_framebuffer(int *pitch_px);
 /* Shows the on-screen display's 640x240 area (TRUE) or the emulator's
    picture (FALSE). */
 void bmcoco_osd_view(int on);
+/* The picture turned clockwise: 0, 90, 180 or 270 degrees (rotate). Set
+   returns FALSE if the change needs a reboot (to or from 90 or 270). */
+int bmcoco_rotation(void);
+int bmcoco_set_rotation(int degrees);
 /* Called while a menu waits: keeps sound fed and runs network requests. */
 void bmcoco_idle(void);
 double bmcoco_refresh_rate(void);

@@ -212,6 +212,44 @@ run splash 60 "$TESTROMS" "splash=1" '80 shot logo.ppm\n200 shot coco.ppm\n201 q
 has_colour splash logo 255 129 0 "the start-up screen is shown"
 differ splash logo coco
 
+echo "Rotation"
+# rotate=90, 180 and 270 turn the picture clockwise (a game drawn on its
+# side, for a monitor turned on its side): each the picture of rotate=0
+# turned, pixel for pixel. (The screenshots have each line twice.)
+for r in 0 90 180 270; do
+    run rotate$r 60 "$TESTROMS" "rotate=$r" '200 shot pic.ppm\n201 quit\n'
+done
+for r in 90 180 270; do
+    if python3 - "$OUT/rotate0/pic.ppm" "$OUT/rotate$r/pic.ppm" "$r" <<'EOF'
+import sys
+def load(path):
+    d = open(path, 'rb').read().split(b'\n', 3)
+    w, h = map(int, d[1].split())
+    px = d[3]
+    return w, h // 2, [[px[((2 * y) * w + x) * 3:((2 * y) * w + x) * 3 + 3]
+                        for x in range(w)] for y in range(h // 2)]
+w, h, a = load(sys.argv[1])
+tw, th, b = load(sys.argv[2])
+r = int(sys.argv[3])
+if r == 180:
+    ok = (tw, th) == (w, h) and all(b[h - 1 - y][w - 1 - x] == a[y][x]
+                                    for y in range(h) for x in range(w))
+elif r == 90:
+    ok = (tw, th) == (h, w) and all(b[x][h - 1 - y] == a[y][x]
+                                    for y in range(h) for x in range(w))
+else:
+    ok = (tw, th) == (h, w) and all(b[w - 1 - x][y] == a[y][x]
+                                    for y in range(h) for x in range(w))
+sys.exit(0 if ok else 1)
+EOF
+    then
+        pass "rotate$r: the picture turned $r degrees clockwise"
+    else
+        fail rotate$r "not the picture turned $r degrees (see out/rotate$r/pic.ppm)"
+    fi
+done
+check_log rotate90 "view [0-9]+x[0-9]+ at 0,0 aspect 0.750" "on its side the view is 3:4"
+
 echo "Menu"
 run menu 60 "$TESTROMS" "" '120 shot before.ppm\n130 key 0x45 1\n131 key 0x45 0\n150 shot menu.ppm\n160 key 0x51 1\n161 key 0x51 0\n170 key 0x28 1\n171 key 0x28 0\n190 shot browse.ppm\n200 key 0x45 1\n201 key 0x45 0\n230 shot after.ppm\n231 quit\n'
 has_colour menu menu 255 129 0 "the menu shows its selection bar"

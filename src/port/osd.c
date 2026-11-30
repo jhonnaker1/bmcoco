@@ -81,6 +81,45 @@ static void draw_char_at(uint16_t *fb, int pitch, int x, int y, unsigned char c,
 	}
 }
 
+/* The disk line and notifications, drawn over the picture: with the
+   picture on its side (rotation 90 or 270) its pixels are twice as wide
+   as they are high, not twice as high as wide, so each of the glyph's
+   pixels is drawn one wide and two high. */
+static int ov_px = 2, ov_py = 1, ov_cw = CELL_W, ov_ch = CELL_H;
+
+void osd_overlay_portrait(int on)
+{
+	ov_px = on ? 1 : 2;
+	ov_py = on ? 2 : 1;
+	ov_cw = 8 * ov_px;
+	ov_ch = CELL_H * ov_py;
+}
+
+static void draw_overlay_char(uint16_t *fb, int pitch, int x, int y, unsigned char c,
+                              uint16_t fg, uint16_t bg)
+{
+	const unsigned char *glyph;
+	int row, col, i, j;
+	if (c >= 0x80 || c < 0x20)
+		c = '?';
+	glyph = &font_gime[c * 12];
+	for (row = 0; row < CELL_H; row++) {
+		unsigned bits = glyph[row];
+		if (c == '_')
+			bits = row == 8 ? 0xfc : 0;
+		else if (c == '^')
+			bits = row == 1 ? 0x10 : row == 2 ? 0x28 : row == 3 ? 0x44 : 0;
+		for (j = 0; j < ov_py; j++) {
+			uint16_t *p = fb + (y + row * ov_py + j) * pitch + x;
+			for (col = 0; col < 8; col++) {
+				uint16_t colour = (bits & (0x80 >> col)) ? fg : bg;
+				for (i = 0; i < ov_px; i++)
+					*p++ = colour;
+			}
+		}
+	}
+}
+
 static void put_text(int col, int row, const char *text, uint16_t fg, uint16_t bg)
 {
 	int pitch;
@@ -1031,35 +1070,38 @@ void osd_draw_notification(uint16_t *fb, int pitch_px, int w, int h)
 		return;
 	}
 	len = (int) strlen(notify_text) + 2;
-	if (len * CELL_W > w)
-		len = w / CELL_W;
-	x = (w - len * CELL_W) / 2;
-	y = h - CELL_H - 4;
-	if (x < 0 || y < 0)
+	if (len * ov_cw > w)
+		len = w / ov_cw;
+	x = (w - len * ov_cw) / 2;
+	y = h - ov_ch - 4;
+	if (x < 0 || y < 0 || len < 3)
 		return;
-	draw_char_at(fb, pitch_px, x, y, ' ', C_BLACK, C_GREEN);
+	draw_overlay_char(fb, pitch_px, x, y, ' ', C_BLACK, C_GREEN);
 	for (i = 0; i < len - 2; i++)
-		draw_char_at(fb, pitch_px, x + (i + 1) * CELL_W, y,
-		             (unsigned char) notify_text[i], C_BLACK, C_GREEN);
-	draw_char_at(fb, pitch_px, x + (len - 1) * CELL_W, y, ' ', C_BLACK, C_GREEN);
+		draw_overlay_char(fb, pitch_px, x + (i + 1) * ov_cw, y,
+		                  (unsigned char) notify_text[i], C_BLACK, C_GREEN);
+	draw_overlay_char(fb, pitch_px, x + (len - 1) * ov_cw, y, ' ', C_BLACK, C_GREEN);
 }
 
 /* The disk activity line at the bottom left: a light (lit while the disk
-   is being read or written) and TEXT, red for an error. */
+   is being read or written) and TEXT, red for an error; what doesn't fit
+   the picture's width is left off. */
 void osd_draw_disk_status(uint16_t *fb, int pitch_px, int w, int h,
                           const char *text, int light, int error)
 {
-	int len = (int) strlen(text), x = 8, y = h - CELL_H - 4, row, col, i;
+	int len = (int) strlen(text), x = 8, y = h - ov_ch - 4, row, col, i;
 	uint16_t lamp = light ? C_RED : C_DKRED;
-	if (y < 0 || x + (len + 3) * CELL_W > w)
+	if (x + (len + 3) * ov_cw > w)
+		len = (w - x) / ov_cw - 3;
+	if (y < 0 || len < 1)
 		return;
-	draw_char_at(fb, pitch_px, x, y, ' ', C_BLACK, C_BLACK);
-	for (row = 2; row < CELL_H - 2; row++)
-		for (col = 2; col < CELL_W - 2; col++)
+	draw_overlay_char(fb, pitch_px, x, y, ' ', C_BLACK, C_BLACK);
+	for (row = 2 * ov_py; row < ov_ch - 2 * ov_py; row++)
+		for (col = 2 * ov_px; col < ov_cw - 2 * ov_px; col++)
 			fb[(y + row) * pitch_px + x + col] = lamp;
-	draw_char_at(fb, pitch_px, x + CELL_W, y, ' ', C_BLACK, C_BLACK);
+	draw_overlay_char(fb, pitch_px, x + ov_cw, y, ' ', C_BLACK, C_BLACK);
 	for (i = 0; i < len; i++)
-		draw_char_at(fb, pitch_px, x + (i + 2) * CELL_W, y, (unsigned char) text[i],
-		             error ? C_RED : C_GREEN, C_BLACK);
-	draw_char_at(fb, pitch_px, x + (len + 2) * CELL_W, y, ' ', C_BLACK, C_BLACK);
+		draw_overlay_char(fb, pitch_px, x + (i + 2) * ov_cw, y, (unsigned char) text[i],
+		                  error ? C_RED : C_GREEN, C_BLACK);
+	draw_overlay_char(fb, pitch_px, x + (len + 2) * ov_cw, y, ' ', C_BLACK, C_BLACK);
 }
