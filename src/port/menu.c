@@ -1558,15 +1558,53 @@ static int scan_wifi(void)
 	return aps[chosen].secure && wifi_psk[0] == '\0' ? 2 : 1;
 }
 
+/* The Network page's status line and clock (from BMA800XL), brought up to
+   date once a second while the page is shown. */
+static char network_status[64], clock_text[32];
+static double next_clock_check;
+
+static void clock_status(char *text, size_t size)
+{
+	int minute;
+	unsigned retry;
+	enum host_clock_state state = host_clock_status(&minute, &retry);
+	if (minute >= 0)
+		snprintf(text, size, "%02d:%02d%s", minute / 60, minute % 60,
+		         state == HOST_CLOCK_SYNCING ? " (syncing)" : "");
+	else if (state == HOST_CLOCK_OFF)
+		snprintf(text, size, "Not set");
+	else if (state == HOST_CLOCK_IDLE && retry > 0)
+		snprintf(text, size, "Not set (retry in %us)", retry);
+	else if (state == HOST_CLOCK_SYNCING)
+		snprintf(text, size, "Setting...");
+	else
+		snprintf(text, size, "Not set (waiting)");
+}
+
+static int network_page_changed(void)
+{
+	char status[sizeof(network_status)], clock[sizeof(clock_text)];
+	int changed;
+	if (host_time() < next_clock_check)
+		return FALSE;
+	next_clock_check = host_time() + 1.0;
+	host_network_status(status, sizeof(status));
+	clock_status(clock, sizeof(clock));
+	changed = strcmp(status, network_status) != 0 || strcmp(clock, clock_text) != 0;
+	strcpy(network_status, status);
+	strcpy(clock_text, clock);
+	return changed;
+}
+
 static void network_menu(void)
 {
 	enum { N_DEVICE, N_SCAN, N_SSID, N_PASSWORD, N_COUNTRY, N_WEBUI, N_PIN, N_TIMEZONE,
-	       N_REBOOT };
+	       N_SYNC, N_REBOOT };
 	static const char *const devices[] = {"off", "ethernet", "wifi", NULL};
 	static const char *const device_names[] = {"Off", "Ethernet", "Wi-Fi", NULL};
 	int sel = 2;
 	for (;;) {
-		char status[64], tz[16];
+		char tz[16];
 		const char *net = host_option("network", "off");
 		const char *pin = host_option("webui_pin", "");
 		int device = strcmp(net, "ethernet") == 0 ? 1 : strcmp(net, "wifi") == 0 ? 2 : 0;
@@ -1574,11 +1612,12 @@ static void network_menu(void)
 		int chosen, i;
 
 		read_wifi_config();
-		host_network_status(status, sizeof(status));
+		next_clock_check = 0;
+		network_page_changed();
 		time_zone_name(tz, sizeof(tz), minutes);
 		{
 			struct osd_item items[] = {
-				{status, NULL, OSD_ITEM_LABEL, -1},
+				{network_status, NULL, OSD_ITEM_LABEL, -1},
 				{"", NULL, OSD_ITEM_LABEL, -1},
 				{"Network", device_names[device], OSD_ITEM_SUBMENU, N_DEVICE},
 				{"Scan for Wi-Fi Networks", NULL, OSD_ITEM_SUBMENU, N_SCAN},
@@ -1588,11 +1627,15 @@ static void network_menu(void)
 				{"Web UI", NULL, check(setting_on("webui", TRUE)), N_WEBUI},
 				{"Web UI PIN", pin[0] ? pin : "(none)", OSD_ITEM_SUBMENU, N_PIN},
 				{"Time Zone", tz, OSD_ITEM_SUBMENU, N_TIMEZONE},
+				{"Clock", clock_text, OSD_ITEM_LABEL, -1},
+				{"Sync Time Now", NULL, 0, N_SYNC},
 				{"", NULL, OSD_ITEM_LABEL, -1},
 				{"Changes apply after a reboot.", NULL, OSD_ITEM_LABEL, -1},
 				{"Reboot Now", NULL, 0, N_REBOOT},
 			};
+			osd_menu_refresh(network_page_changed);
 			chosen = osd_menu("Network", items, sizeof(items) / sizeof(items[0]), &sel);
+			osd_menu_refresh(NULL);
 		}
 		switch (chosen) {
 		case N_DEVICE:
@@ -1653,6 +1696,12 @@ static void network_menu(void)
 			}
 			break;
 		}
+		case N_SYNC:
+			if (strcmp(net, "off") == 0)
+				osd_message("The network is off.", TRUE);
+			else
+				host_clock_sync();
+			break;
 		case N_REBOOT:
 			power(0);
 			return;

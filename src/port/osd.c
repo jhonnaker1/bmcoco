@@ -551,6 +551,13 @@ static void draw_item(int row, const struct osd_item *item, int highlight)
 	put_text(0, row, line, fg, bg);
 }
 
+static int (*menu_changed)(void);
+
+void osd_menu_refresh(int (*changed)(void))
+{
+	menu_changed = changed;
+}
+
 int osd_menu(const char *title, const struct osd_item *items, int n, int *selected)
 {
 	int sel = selected != NULL ? *selected : 0;
@@ -584,7 +591,11 @@ int osd_menu(const char *title, const struct osd_item *items, int n, int *select
 		if (top + LIST_ROWS < n)
 			put_text(OSD_COLS - 1, LIST_TOP + LIST_ROWS, "v", C_DKGREEN, C_BLACK);
 
-		key = osd_read_key();
+		do {
+			key = osd_poll_key(TRUE);
+		} while (key == OSD_KEY_NONE && (menu_changed == NULL || !menu_changed()));
+		if (key == OSD_KEY_NONE)
+			continue;   /* an item changed: draw it again */
 		switch (key) {
 		case OSD_KEY_UP: step = -1; break;
 		case OSD_KEY_DOWN: step = 1; break;

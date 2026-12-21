@@ -944,6 +944,29 @@ void host_network_status(char *text, unsigned size)
 		snprintf(text, size, "Off");
 }
 
+/* The network clock: the Mac's own, set, once the pretend network is on;
+   Sync Time Now shows "syncing" for two seconds. */
+static double clock_sync_until;
+
+enum host_clock_state host_clock_status(int *minute, unsigned *retry)
+{
+	char ip[32];
+	time_t now = time(NULL);
+	struct tm tm;
+	*retry = 0;
+	*minute = -1;
+	if (!host_network_address(ip, sizeof(ip)))
+		return HOST_CLOCK_OFF;
+	localtime_r(&now, &tm);
+	*minute = tm.tm_hour * 60 + tm.tm_min;
+	return host_time() < clock_sync_until ? HOST_CLOCK_SYNCING : HOST_CLOCK_IDLE;
+}
+
+void host_clock_sync(void)
+{
+	clock_sync_until = host_time() + 2.0;
+}
+
 /* BMCOCO_WIFI=1 pretends Wi-Fi is running, with a few networks around. */
 int host_wifi_scan(struct host_wifi_ap *aps, int max)
 {

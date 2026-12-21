@@ -142,6 +142,16 @@ int host_network_address(char *address, unsigned size);
 /* Network state for people: "Wi-Fi 192.168.1.50", "Off", "Ethernet:
    waiting for address"... */
 void host_network_status(char *text, unsigned size);
+/* The network clock (network_time_sync.cpp): off (no network), waiting
+   for the network, looking the time up, or idle between lookups. */
+enum host_clock_state {
+	HOST_CLOCK_OFF, HOST_CLOCK_WAITING, HOST_CLOCK_SYNCING, HOST_CLOCK_IDLE
+};
+/* The local minute of the day (-1 until the clock is set) and, while idle,
+   the seconds until the next lookup. */
+enum host_clock_state host_clock_status(int *minute, unsigned *retry);
+/* Looks the time up now (Sync Time Now). */
+void host_clock_sync(void);
 /* Runs FN(ARG) in the background, for work that waits on the network
    (connecting to a server that doesn't answer takes minutes), which the
    emulator must not wait for. On the Pi it is a Circle task: it runs

@@ -505,6 +505,23 @@ else
     fail timezone "bmcoco.cfg has $(grep '^timezone' "$OUT/timezone/bmcoco.cfg" 2>/dev/null || echo 'no timezone')"
 fi
 
+echo "The Network page's clock"
+# Menu, Network, down to Sync Time Now (eight down), a screenshot, Enter, a
+# screenshot: the clock line shows "(syncing)" and is drawn again by itself.
+clock_keys() {
+    local f=120 k script="" keys="0x45"
+    for k in 1 2 3 4 5 6 7 8 9 10 11 12 13; do keys="$keys 0x51"; done
+    keys="$keys 0x28"
+    for k in 1 2 3 4 5 6 7 8; do keys="$keys 0x51"; done
+    for k in $(echo $keys); do
+        script="$script$f key $k 1\n$((f + 1)) key $k 0\n"
+        f=$((f + 10))
+    done
+    printf '%s' "${script}$((f + 20)) shot before.ppm\n$((f + 21)) key 0x28 1\n$((f + 22)) key 0x28 0\n$((f + 50)) shot after.ppm\n$((f + 60)) quit\n"
+}
+BMCOCO_IP=192.168.1.50 run clock 60 "$TESTROMS" "network=wifi" "$(clock_keys)"
+differ clock before after
+
 echo "Swapping joystick ports"
 # Joystick 2 in the right port, none in the left (as XRoar keeps it, the
 # right holding the left's usual joystick). Menu, Joysticks (J), Swap Ports:

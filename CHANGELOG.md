@@ -23,7 +23,10 @@ Fixes from the sibling projects and BMA800XL:
   clock as the temperature; Circle's develop branch has the same fix)
 - `audio_buffer_ms` is at least 32 ms on the Pi 4 and 40 ms on the Pi 5,
   where shorter buffers break up (BMA800XL 1.4.7)
-- Tests: a time zone half an hour off
+- The Network page shows the clock (local time), or how long until the
+  next try while it isn't set, and has *Sync Time Now* (BMA800XL 1.5.0);
+  the page's network status line is brought up to date as it changes
+- Tests: a time zone half an hour off, the Network page's clock
 
 ## 0.5.15 – 2026-11-30
 

@@ -435,6 +435,10 @@ choose it on the Network page. If the network's clock can't be reached at
 first, BMCoco tries again every 15 seconds for two minutes, then every 5
 minutes.
 
+The Network page shows the clock (local time, 24-hour), or *Not set* with
+how long until the next try. *Sync Time Now* looks the time up again at
+once.
+
 ## Options
 
 `cmdline.txt` is a single line of `name=value` options separated by spaces.
