@@ -25,7 +25,7 @@ that long after saving before switching off.
 ## USB sticks
 
 Disks, hard disk images, tapes, cartridges and programs can also be loaded
-from USB sticks (FAT32 or FAT16, up to three). While one is plugged in, the
+from USB sticks (FAT32, FAT16 or exFAT, up to three). While one is plugged in, the
 menu's file browser has a **<Drives>** entry at the top of each folder, for
 a page listing **SD:** (the card) and the sticks, **USB:**, **USB2:** and
 **USB3:**; **..** at the top of a drive goes there too. The first stick
@@ -430,7 +430,10 @@ The web UI is open to anyone on your network. To protect it with a PIN, set
 
 The network also sets the Pi's clock, so files saved on the card get the
 right date and time. Set `timezone` to your offset from UTC in minutes, for
-example `timezone=600` for UTC+10.
+example `timezone=600` for UTC+10 or `timezone=330` for India's UTC+5:30, or
+choose it on the Network page. If the network's clock can't be reached at
+first, BMCoco tries again every 15 seconds for two minutes, then every 5
+minutes.
 
 ## Options
 
@@ -459,7 +462,7 @@ web UI.
 | `video_driver`      | `kms`, `hvs`, `firmware`     | `kms`    | Pi 4 and 5: `kms` runs the display at the CoCo's exact frame rate; `hvs` leaves the mode set in `config.txt`; `firmware` uses the firmware's framebuffer, if the others give trouble (see [PI4.md](PI4.md) and [PI5.md](PI5.md)) |
 | `audio_out`         | `auto`, `hdmi`, `headphones` | `auto`   | Where the sound goes (`auto`: HDMI, or the headphone jack if the display takes no sound) |
 | `volume`            | 0 to 100                     | `70`     | Sound volume |
-| `audio_buffer_ms`   | 20 to 500                    | `60`     | Sound buffer; raise it if the sound breaks up |
+| `audio_buffer_ms`   | 20 to 500 (at least 32 on a Pi 4, 40 on a Pi 5) | `60`     | Sound buffer; raise it if the sound breaks up |
 | `keyboard`          | `us`, `gb`, `de`, `fr`, ... (XRoar's `-kbd-lang`) | `us` | PC keyboard layout |
 | `typed_keys`        | `0`, `1`                     | `1`      | Keys type the characters printed on them (see Keyboard) |
 | `joy_right`, `joy_left` | `joy0`, `joy1`, `kjoy0` (arrow keys), `mjoy0` (mouse), `hjoy0` (Hi-Res Mouse) | `joy0`, `joy1` | What is plugged into each joystick port |
@@ -483,6 +486,7 @@ web UI.
 | `webui`             | `0`, `1`                     | `1`      | Web UI when networking is on |
 | `webui_pin`         | digits                       | none     | PIN for the web UI |
 | `timezone`          | minutes east of UTC          | `0`      | Time zone for the network clock |
+| `task_time_us`      | microseconds                 | `1000` (Pi 4, 5), `0` | The least time the network and web UI get each frame; `0` gives them one turn a frame |
 | `usbpowerdelay`     | milliseconds                 | Circle's | Circle: wait for USB devices to power up (by default 300 ms, 510 ms behind a hub) |
 
 Anything else XRoar can do can go in `xroar.conf` in the root of the card,

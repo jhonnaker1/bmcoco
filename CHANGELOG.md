@@ -1,3 +1,30 @@
+## Unreleased
+
+Fixes from the sibling projects and BMA800XL:
+
+- The network and the web UI get at least 1 ms each frame on the Pi 4 and
+  5 (`task_time_us`, from BMAmiga), not one short turn: while the CoCo
+  was busy they could be starved, which slows the Becker port's DriveWire
+  and FujiNet traffic
+- The Pi 5 runs at its full clock (2.4 GHz; it was left at 1.5 GHz), as
+  BMMacintosh and BMLisa do. The log's "CPU clock" line is on the Pi 5 too
+- The network clock: a failed lookup is tried again after 15 s for two
+  minutes, then every 5 minutes (it waited 5 minutes from the first), so
+  the clock is right sooner after a slow start on Wi-Fi (from BMAmiga)
+- Time Zone (Network) has the half and three quarter hour zones (India's
+  UTC+5:30, Nepal's UTC+5:45, central Australia's UTC+9:30...), from
+  BMApple2
+- USB sticks formatted exFAT (most over 32 GB) can be used (a Circle
+  patch, from BMAmiga)
+- A USB mouse whose receiver has a vendor section before the mouse (the
+  Geezer 2.4G set) now moves (a Circle patch, from BMAmiga)
+- Requests to the Pi's firmware from two cores no longer mix up their
+  answers (a Circle patch, from BMDOS, where the Pi 5's fan once read the
+  clock as the temperature; Circle's develop branch has the same fix)
+- `audio_buffer_ms` is at least 32 ms on the Pi 4 and 40 ms on the Pi 5,
+  where shorter buffers break up (BMA800XL 1.4.7)
+- Tests: a time zone half an hour off
+
 ## 0.5.15 – 2026-11-30
 
 - Rotation (Video, Rotation; `rotate` in `cmdline.txt`): the picture

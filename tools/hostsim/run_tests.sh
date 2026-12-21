@@ -482,6 +482,29 @@ else
     fail wifiquote "the password was changed (see out/wifiquote/wpa_supplicant.conf)"
 fi
 
+echo "Time zones a half hour off"
+# Menu (F12), Network (13 down), Time Zone (seven down), then eight down
+# from UTC: UTC+5:30 (India) is saved as 330 minutes.
+tz_keys() {
+    local f=120 k script="" keys="0x45"
+    for k in 1 2 3 4 5 6 7 8 9 10 11 12 13; do keys="$keys 0x51"; done
+    keys="$keys 0x28 0x51 0x51 0x51 0x51 0x51 0x51 0x51 0x28"
+    for k in 1 2 3 4 5 6 7 8; do keys="$keys 0x51"; done
+    keys="$keys 0x28"
+    for k in $(echo $keys); do
+        script="$script$f key $k 1\n$((f + 1)) key $k 0\n"
+        f=$((f + 10))
+    done
+    printf '%s' "${script}${f} quit\n"
+}
+mkdir -p "$OUT/timezone"
+run timezone 60 "$TESTROMS" "" "$(tz_keys)"
+if grep -q "^timezone=330\$" "$OUT/timezone/bmcoco.cfg" 2>/dev/null; then
+    pass "timezone: UTC+5:30 is saved as 330 minutes"
+else
+    fail timezone "bmcoco.cfg has $(grep '^timezone' "$OUT/timezone/bmcoco.cfg" 2>/dev/null || echo 'no timezone')"
+fi
+
 echo "Swapping joystick ports"
 # Joystick 2 in the right port, none in the left (as XRoar keeps it, the
 # right holding the left's usual joystick). Menu, Joysticks (J), Swap Ports:

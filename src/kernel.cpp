@@ -139,9 +139,7 @@ CKernel::CKernel(void)
       mSerial(0, FALSE, 0),
 #endif
       mLog(&mSerial), mTimer(&mInterrupt), mLogger(mKernelOptions.GetLogLevel(), &mTimer),
-#if RASPPI <= 4
       mCPUThrottle(CPUSpeedMaximum),
-#endif
       mGPIOManager(&mInterrupt),
 #if RASPPI <= 3
       mVCHIQ(CMemorySystem::Get(), &mInterrupt),
@@ -207,12 +205,10 @@ bool CKernel::Initialize(void) {
   if (!mTimer.Initialize()) {
     return false;
   }
-#if RASPPI <= 4
   mLogger.Write(FromKernel, LogNotice, "CPU clock %u MHz (%u to %u MHz)",
                 mCPUThrottle.GetClockRate() / 1000000,
                 mCPUThrottle.GetMinClockRate() / 1000000,
                 mCPUThrottle.GetMaxClockRate() / 1000000);
-#endif
   if (!mGPIOManager.Initialize()) {
     return false;
   }
@@ -872,9 +868,8 @@ bool CKernel::DisplayMatchRate(double fps) {
 bool CKernel::DisplayResolutionChoice(void) { return mVideo.ResolutionChoice(); }
 
 void CKernel::VideoPresent(int wait_vsync) {
-  // Let Circle's tasks (the network, the web UI) run once per frame.
-  Core1Beat("running Circle tasks");
-  CScheduler::Get()->Yield();
+  // Let Circle's tasks (the network, the web UI) run.
+  RunTasks();
   Core1Beat("writing the log file");
   mLog.Drain();
   Core1Beat("showing a frame (framebuffer)");
@@ -961,9 +956,8 @@ bool CKernel::DisplayMatchRate(double fps) {
 bool CKernel::DisplayResolutionChoice(void) { return false; }
 
 void CKernel::VideoPresent(int wait_vsync) {
-  // Let Circle's tasks (VCHIQ in particular) run once per frame.
-  Core1Beat("running Circle tasks");
-  CScheduler::Get()->Yield();
+  // Let Circle's tasks (VCHIQ in particular, the network, the web UI) run.
+  RunTasks();
   Core1Beat("writing the log file");
   mLog.Drain();
   Core1Beat("showing a frame (dispmanx)");
@@ -1190,6 +1184,24 @@ void host_sleep_us(unsigned us) {
       CTimer::SimpleusDelay(step);
     }
   }
+}
+
+// Circle's tasks (the network, the web UI) get at least task_time_us each
+// frame, 1 ms by default on the Pi 4 and 5 (from BMAmiga): one turn a frame
+// starved them while the emulator was busy, which slowed the Becker port's
+// DriveWire and FujiNet traffic. 0 gives them one turn, as before.
+static u64 s_TaskTicks = (u64)-1;
+
+void CKernel::RunTasks(void) {
+  Core1Beat("running Circle tasks");
+  if (s_TaskTicks == (u64)-1) {
+    int us = mOptions.GetInt("task_time_us", RASPPI >= 4 ? 1000 : 0);
+    s_TaskTicks = us > 0 ? (u64)us * (CLOCKHZ / 1000000) : 0;
+  }
+  u64 t0 = CTimer::GetClockTicks64();
+  do {
+    CScheduler::Get()->Yield();
+  } while (CTimer::GetClockTicks64() - t0 < s_TaskTicks);
 }
 
 void host_yield(void) { CScheduler::Get()->Yield(); }

@@ -1389,6 +1389,29 @@ static void sound_menu(void)
 
 /* ---- Network --------------------------------------------------------------- */
 
+/* The time zones offered: every whole hour from UTC-12 to UTC+14, and the
+   zones a half or three quarters of an hour off (Newfoundland, India,
+   Nepal, Myanmar, central Australia, the Chatham Islands...), in minutes
+   east of UTC (the timezone option). */
+static const int time_zones[] = {
+	-720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180,
+	-120, -60, 0, 60, 120, 180, 210, 240, 270, 300, 330, 345, 360, 390, 420,
+	480, 525, 540, 570, 600, 630, 660, 720, 765, 780, 840,
+};
+#define TIME_ZONES ((int) (sizeof time_zones / sizeof time_zones[0]))
+
+/* "UTC", "UTC+10" or "UTC+5:30". */
+static void time_zone_name(char *text, size_t size, int minutes)
+{
+	int a = minutes < 0 ? -minutes : minutes;
+	if (minutes == 0)
+		snprintf(text, size, "UTC");
+	else if (a % 60 == 0)
+		snprintf(text, size, "UTC%c%d", minutes < 0 ? '-' : '+', a / 60);
+	else
+		snprintf(text, size, "UTC%c%d:%02d", minutes < 0 ? '-' : '+', a / 60, a % 60);
+}
+
 /* The Wi-Fi network: its name, and its password (8 to 63 characters,
    written in quotes) or a key worked out from it (64 hex digits, written
    as they are: wifi_psk_raw), as wpa_supplicant.conf has them. */
@@ -1552,10 +1575,7 @@ static void network_menu(void)
 
 		read_wifi_config();
 		host_network_status(status, sizeof(status));
-		if (minutes == 0)
-			strcpy(tz, "UTC");
-		else
-			snprintf(tz, sizeof(tz), "UTC%+d", minutes / 60);
+		time_zone_name(tz, sizeof(tz), minutes);
 		{
 			struct osd_item items[] = {
 				{status, NULL, OSD_ITEM_LABEL, -1},
@@ -1612,22 +1632,23 @@ static void network_menu(void)
 			break;
 		}
 		case N_TIMEZONE: {
-			static char labels[27][8];
-			static const char *zones[28];
-			int h, current = 12;
-			for (h = -12; h <= 14; h++) {
-				if (h == 0)
-					strcpy(labels[h + 12], "UTC");
-				else
-					snprintf(labels[h + 12], sizeof(labels[0]), "UTC%+d", h);
-				zones[h + 12] = labels[h + 12];
-				if (h * 60 == minutes)
-					current = h + 12;
+			static char labels[TIME_ZONES][12];
+			static const char *zones[TIME_ZONES + 1];
+			int z, current = -1, utc = 0;
+			for (z = 0; z < TIME_ZONES; z++) {
+				time_zone_name(labels[z], sizeof(labels[0]), time_zones[z]);
+				zones[z] = labels[z];
+				if (time_zones[z] == 0)
+					utc = z;
+				if (time_zones[z] == minutes)
+					current = z;
 			}
-			zones[27] = NULL;
-			h = osd_choose("Time Zone", zones, current);
-			if (h >= 0 && h != current) {
-				save_setting_int("timezone", (h - 12) * 60);
+			if (current < 0)
+				current = utc;   /* an offset of its own in cmdline.txt */
+			zones[TIME_ZONES] = NULL;
+			z = osd_choose("Time Zone", zones, current);
+			if (z >= 0 && time_zones[z] != minutes) {
+				save_setting_int("timezone", time_zones[z]);
 				reboot_needed = TRUE;
 			}
 			break;
