@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.17 – 2026-12-22
 
 - The web UI's Profiles page can edit the files of profiles other than Main
   (saving them was refused with "that file cannot be edited"); Files offers
