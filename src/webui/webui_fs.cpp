@@ -327,11 +327,17 @@ boolean IsEditableName(const char *name) {
          CiEqual(name, "bmcoco.cfg");
 }
 
-// The config files are editable only in the volume root.
+// The config files are editable only in the volume root, and a profile's own
+// (src/profiles/) in its folder, /profiles/<id>/.
 boolean IsEditablePath(const char *clean) {
   if (clean[0] != '/') return FALSE;
   const char *base = strrchr(clean, '/') + 1;
-  return base == clean + 1 && IsEditableName(base);
+  if (base == clean + 1) return IsEditableName(base);
+  if (strncmp(clean, "/profiles/", 10) != 0) return FALSE;
+  // One folder, with a name, between /profiles/ and the file.
+  const char *id = clean + 10;
+  if (id >= base - 1 || strchr(id, '/') != base - 1) return FALSE;
+  return CiEqual(base, "profile.txt") || CiEqual(base, "bmcoco.cfg");
 }
 
 // Uploads must not clobber the boot configuration or the Wi-Fi firmware
