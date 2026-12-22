@@ -56,6 +56,7 @@
 #include "xroar.h"
 
 #include "../host.h"
+#include "../profiles/profiles.h"
 #include "bmcoco.h"
 #include "dwserver.h"
 #include "osd.h"
@@ -1819,7 +1820,7 @@ void bmcoco_menu(void)
 {
 	enum {
 		M_RUN, M_DISKS, M_HD, M_DW, M_TAPE, M_CART, M_MACHINE, M_MEMORY, M_ROMS, M_JOYSTICKS, M_VIDEO, M_KEYBOARD,
-		M_SOUND, M_NETWORK, M_TURBO, M_RESET, M_HARD_RESET, M_ABOUT, M_REBOOT, M_OFF
+		M_SOUND, M_NETWORK, M_PROFILES, M_TURBO, M_RESET, M_HARD_RESET, M_ABOUT, M_REBOOT, M_OFF
 	};
 	static int sel = 2;
 	char title[48];
@@ -1845,6 +1846,7 @@ void bmcoco_menu(void)
 			{"Keyboard", NULL, OSD_ITEM_SUBMENU, M_KEYBOARD},
 			{"Sound", NULL, OSD_ITEM_SUBMENU, M_SOUND},
 			{"Network", NULL, OSD_ITEM_SUBMENU, M_NETWORK},
+			{"Profiles", profiles_running()->name, OSD_ITEM_SUBMENU, M_PROFILES},
 			{"Rate Limit (F11)", NULL, check(!bmcoco_turbo()), M_TURBO},
 			{"Reset (F10)", NULL, 0, M_RESET},
 			{"Hard Reset (Shift+F10)", NULL, 0, M_HARD_RESET},
@@ -1870,6 +1872,7 @@ void bmcoco_menu(void)
 		case M_KEYBOARD: keyboard_menu(); break;
 		case M_SOUND: sound_menu(); break;
 		case M_NETWORK: network_menu(); break;
+		case M_PROFILES: bmcoco_profiles_menu(); break;
 		case M_TURBO: bmcoco_set_turbo(!bmcoco_turbo()); break;
 		case M_RESET: xroar_soft_reset(); leave = TRUE; break;
 		case M_HARD_RESET: xroar_hard_reset(); leave = TRUE; break;

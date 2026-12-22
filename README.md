@@ -38,6 +38,7 @@ available; see the [third-party](docs/THIRD_PARTY.md) acknowledgements.
   within a few seconds)
 - A menu (F12) for everything: programs, disks, tapes, cartridges, machine,
   joysticks, video, keyboard, sound, network
+- Profiles: complete setups, each with its own settings, to switch between
 - Optional Ethernet or Wi-Fi with BMC64's web UI: manage the SD card from a
   browser and start programs; and an RS-232 Pak with a virtual modem, to
   call telnet BBSes from CoCo terminal programs (`ATDTbbs.example.com:23`)
@@ -142,6 +143,8 @@ src/host.h                 What the kernel offers the emulator
 src/port/platform.c        XRoar's user interface, video and sound modules; main loop
 src/port/joystick.c        Gamepads and GPIO joysticks as the CoCo's joysticks
 src/port/menu.c, osd.c     The menu, drawn in the CoCo 3's font
+src/settings.c             The menu's settings (bmcoco.cfg)
+src/profiles/              Profiles, from BMC64 and BMA800XL
 src/port/config.h, xroar.mk  XRoar's build options and source list
 third_party/xroar          XRoar (submodule)
 third_party/circle-stdlib  Circle and newlib (submodule)
@@ -150,6 +153,7 @@ src/v3d/                   Shared Pi 4/5 GPU driver and CRT rendering
 src/kms/common/            Shared Pi 4/5 filter kernels and mode calculations
 src/kms/pi4/               Pi 4 direct display driver (docs/PI4.md)
 src/kms/pi5/               Pi 5 direct display driver (docs/PI5.md)
+tools/profiles_test        Tests the profiles and settings files on a PC
 tools/hostsim              Runs the emulator port on a PC for testing
 tools/pi4scaler            Tests shared Pi 4/5 ARM scaling and CRT rendering on a PC
 tools/pi4kms               Tests Pi 4/5 display driver calculations on a PC

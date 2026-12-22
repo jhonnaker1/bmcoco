@@ -91,6 +91,9 @@ for how the Pi 4 and 5 builds differ.
 
 ## Testing on a PC
 
+`tools/profiles_test/run_tests.sh` tests the profiles and settings files
+(`src/profiles/`, `src/settings.c`), in a folder standing in for the card.
+
 `tools/hostsim` builds the emulator port (XRoar plus `src/port/`) for the
 PC, with a simulated display, sound and input in place of the Raspberry Pi.
 It runs scripted tests: booting, the display lock and timer pacing, a Pi

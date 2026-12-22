@@ -20,7 +20,8 @@
 // Modified for BMA800XL from BMC64's src/webui/assets/js/app.js: without
 // the Profiles and Update pages.
 //
-// Modified for BMCoco; the Screen Captures page is from BMA800XL.
+// Modified for BMCoco; the Screen Captures and Profiles pages are from
+// BMA800XL.
 //
 // Entry point: wires the modules together and switches between views.
 //
@@ -29,6 +30,7 @@
 //   machine.js    the running machine and what the web UI can do on it
 //   dashboard.js  status polling, hardware / storage meters, reboot & reset
 //   files.js      file browser (SD card and USB sticks)
+//   profiles.js   what each profile sets up, and switching to one
 //   screen-captures.js  screen capture list and preview
 //   popup-dialog.js  every question the web UI asks
 //   menu.js       pop-up menu for a file row's Actions button
@@ -39,15 +41,18 @@ import { $ } from "./util.js";
 import { initDashboard, refreshVolumes, startStatusPolling } from "./dashboard.js";
 import { initFiles, loadDir, filesHash, pathFromHash } from "./files.js";
 import { initScreenCaptures, showScreenCaptures, hideScreenCaptures } from "./screen-captures.js";
+import { initProfiles, loadProfiles } from "./profiles.js";
 import { initEditor } from "./editor.js";
 import { loadMachine } from "./machine.js";
 
 function route() {
   const hash = location.hash || "#/dashboard";
   const view = hash.startsWith("#/files") ? "files"
+             : hash === "#/profiles" ? "profiles"
              : hash === "#/screen-captures" ? "screen-captures" : "dashboard";
   $("view-dashboard").hidden = view !== "dashboard";
   $("view-files").hidden = view !== "files";
+  $("view-profiles").hidden = view !== "profiles";
   $("view-screen-captures").hidden = view !== "screen-captures";
   if (view !== "screen-captures") hideScreenCaptures();
   $("fb-drop").hidden = view !== "files";
@@ -60,6 +65,8 @@ function route() {
     loadDir(pathFromHash());
   } else if (view === "screen-captures") {
     showScreenCaptures();
+  } else if (view === "profiles") {
+    loadProfiles();
   } else {
     refreshVolumes();
   }
@@ -68,6 +75,7 @@ function route() {
 initDashboard();
 initFiles();
 initScreenCaptures();
+initProfiles();
 initEditor();
 
 $("qa-files").addEventListener("click", () => { location.hash = filesHash("/"); });

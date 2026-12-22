@@ -101,6 +101,8 @@ const char *bmcoco_capture_source(void);
    next frame (Print Screen and F9), and each frame's check for one. */
 struct vo_interface;
 void bmcoco_capture_key(void);
+/* The menu's Profiles page (menu_profiles.c). */
+void bmcoco_profiles_menu(void);
 void bmcoco_capture_frame(struct vo_interface *vo);
 
 /* joystick.c: the CoCo's joysticks from gamepads and the GPIO header. */

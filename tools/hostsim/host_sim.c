@@ -77,6 +77,7 @@
 #include <sys/socket.h>
 
 #include "../../src/host.h"
+#include "../../src/settings.h"
 #include "top-config.h"
 #include "machine.h"
 #include "part.h"
@@ -112,64 +113,25 @@ static const char *option(const char *name)
 	return NULL;
 }
 
-/* Settings changed by the menu, which win over BMCOCO_CMDLINE, as
-   bmcoco.cfg does on the Pi. Saved to ./bmcoco.cfg. */
-static char set_name[48][24], set_value[48][72];
-static int n_set;
-
+/* Settings changed by the menu, which win over BMCOCO_CMDLINE, as on the
+   Pi: src/settings.c, in the directory the simulator runs in. */
 int host_option_set(const char *name, const char *value)
 {
-	int i;
-	for (i = 0; i < n_set; i++)
-		if (strcmp(set_name[i], name) == 0)
-			break;
-	if (i == n_set) {
-		if (n_set == 48)
-			return 0;
-		snprintf(set_name[n_set++], sizeof(set_name[0]), "%s", name);
-	}
-	snprintf(set_value[i], sizeof(set_value[0]), "%s", value);
-	return 1;
+	return settings_set(name, value);
 }
 
 int host_options_save(void)
 {
-	FILE *f = fopen("bmcoco.cfg", "w");
-	int i;
-	if (f == NULL)
-		return 0;
-	for (i = 0; i < n_set; i++)
-		fprintf(f, "%s=%s\n", set_name[i], set_value[i]);
-	return fclose(f) == 0;
-}
-
-/* ./bmcoco.cfg from an earlier run, as the Pi reads it at boot. */
-static void load_settings(void)
-{
-	char line[160];
-	FILE *f = fopen("bmcoco.cfg", "r");
-	if (f == NULL)
-		return;
-	while (fgets(line, sizeof(line), f) != NULL) {
-		char *eq = strchr(line, '=');
-		line[strcspn(line, "\r\n")] = '\0';
-		if (eq != NULL && line[0] != '#') {
-			*eq = '\0';
-			host_option_set(line, eq + 1);
-		}
-	}
-	fclose(f);
+	return settings_save();
 }
 
 const char *host_option(const char *name, const char *default_value)
 {
-	const char *v = option(name);
-	int i;
-	for (i = 0; i < n_set; i++)
-		if (strcmp(set_name[i], name) == 0)
-			v = set_value[i];
+	const char *v = settings_get(name);
 	static char ret[8][256];
 	static int slot;
+	if (v == NULL)
+		v = option(name);
 	/* No start-up screen unless BMCOCO_CMDLINE asks for one (splash=1):
 	   the tests count frames from the start. */
 	if (v == NULL && strcmp(name, "splash") == 0)
@@ -1142,7 +1104,7 @@ int main(void)
 	r = getenv("BMCOCO_REFRESH_LATER");
 	if (r)
 		refresh_later = atof(r);
-	load_settings();
+	settings_load();
 	bmcoco_main();
 	return 0;
 }

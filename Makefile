@@ -35,13 +35,15 @@ XROAR_LIB := $(BUILD)/libxroar.a
 # zlib's compression, for PNG screen captures (third_party/zlib/UPDATING.md).
 ZLIB_OBJS := $(addprefix third_party/zlib/,adler32.o crc32.o zutil.o deflate.o trees.o)
 
-OBJS = src/main.o src/kernel.o src/logging.o src/options.o \
+OBJS = src/main.o src/kernel.o src/logging.o src/options.o src/settings.o \
+       src/profiles/profile_boot.o src/profiles/profile_kv.o src/profiles/profile_store.o \
        src/port/platform.o src/port/joystick.o src/port/menu.o src/port/osd.o \
        src/port/activity.o src/port/becker.o src/port/cartbus.o src/port/dwserver.o src/port/hires.o src/port/rs232.o src/port/netcall.o src/port/posix_extra.o src/port/fswrap.o \
        src/port/screen_capture.o src/port/screen_capture_name.o src/port/web_requests.o \
+       src/port/menu_profiles.o src/port/profile_summary.o \
        src/network.o src/network_time_sync.o \
        src/webui/webui.o src/webui/webui_http.o src/webui/webui_fs.o \
-       src/webui/webui_machine.o src/webui/webui_media.o src/webui/webui_assets.o \
+       src/webui/webui_machine.o src/webui/webui_media.o src/webui/webui_profiles.o src/webui/webui_assets.o \
        src/sdcard/sd_fs_fatfs.o src/sdcard/sd_fs_file.o \
        $(ZLIB_OBJS)
 
@@ -162,7 +164,7 @@ LIBS := $(XROAR_LIB) \
 	$(CIRCLEHOME)/lib/sched/libsched.a \
 	$(CIRCLEHOME)/lib/libcircle.a
 
-EXTRACLEAN += $(OBJS) src/*.o src/port/*.d src/*.d src/webui/*.d src/sdcard/*.d \
+EXTRACLEAN += $(OBJS) src/*.o src/port/*.d src/*.d src/webui/*.d src/sdcard/*.d src/profiles/*.d \
               src/av/*.o src/av/*.d src/kms/common/*.o src/kms/common/*.d \
               src/kms/pi4/*.o src/kms/pi4/*.d \
               src/kms/pi5/*.o src/kms/pi5/*.d src/v3d/*.o src/v3d/*.d \

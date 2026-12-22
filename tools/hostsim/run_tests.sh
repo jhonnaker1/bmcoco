@@ -313,6 +313,57 @@ else
     fail settings "typed_keys=0 not in bmcoco.cfg"
 fi
 
+echo "Profiles"
+# boot N SCRIPT: a boot of the card in out/profiles, its log in logN.txt.
+boot() {
+    (cd "$OUT/profiles" && printf "$2" | BMCOCO_REFRESH=60 BMCOCO_CMDLINE="root=." "$SIM" > "log$1.txt" 2>&1)
+}
+# press FRAME USAGE...: presses the keys, ten frames apart.
+press() {
+    local f=$1 k; shift
+    for k in "$@"; do printf '%d key %s 1\\n%d key %s 0\\n' "$f" "$k" "$((f + 1))" "$k"; f=$((f + 10)); done
+}
+P=$OUT/profiles
+mkdir -p "$P"
+ln -s "$TESTROMS" "$P/roms"
+printf 'keyboard=us\nwebui=0\nvolume=60\n' > "$P/bmcoco.cfg"
+cp "$P/bmcoco.cfg" "$P/before.cfg"
+# Menu, P(rofiles), N(ew from Current Settings), a name.
+boot 1 "$(press 120 0x45 0x13 0x28)\n155 shot menu.ppm\n$(press 160 0x11 0x28)\n180 type My Game\n$(press 220 0x28)\n400 quit\n"
+if grep -q "reboot requested" "$P/log1.txt" && grep -q "^profile=my-game" "$P/profiles/active.txt" 2>/dev/null &&
+   grep -qi "^name=My Game" "$P/profiles/my-game/profile.txt"; then
+    pass "profiles: a new one is made and rebooted into"
+else
+    fail profiles "no new profile (see out/profiles/log1.txt)"
+fi
+if grep -q "^volume=60" "$P/profiles/my-game/bmcoco.cfg" 2>/dev/null &&
+   ! grep -q "^webui" "$P/profiles/my-game/bmcoco.cfg" && cmp -s "$P/bmcoco.cfg" "$P/before.cfg"; then
+    pass "profiles: it has the settings, without the shared ones, and Main's are untouched"
+else
+    fail profiles "wrong settings in the new profile or in Main's bmcoco.cfg"
+fi
+# In the profile: Keyboard > Typed Characters off; then its page in Select.
+boot 2 "$(press 120 0x45 0x0e 0x28 0x28 0x29)\n175 shot main.ppm\n$(press 180 0x13 0x28 0x28)\n215 shot select.ppm\n$(press 220 0x51 0x28)\n245 shot page.ppm\n250 quit\n"
+if grep -q "^typed_keys=0" "$P/profiles/my-game/bmcoco.cfg" && cmp -s "$P/bmcoco.cfg" "$P/before.cfg"; then
+    pass "profiles: a setting changed in it is only its own"
+else
+    fail profiles "typed_keys isn't only in the profile (see out/profiles/log2.txt)"
+fi
+# Select Profile, Main (the first), Switch and Reboot (above Back).
+boot 3 "$(press 120 0x45 0x13 0x28 0x28 0x28 0x52)\n185 shot switch.ppm\n$(press 190 0x28)\n400 quit\n"
+if grep -q "reboot requested" "$P/log3.txt" && grep -q "^profile=main" "$P/profiles/active.txt"; then
+    pass "profiles: switching back to Main"
+else
+    fail profiles "didn't switch to Main (see out/profiles/log3.txt)"
+fi
+# D(elete Profile), the profile, Delete This Profile, Yes (above No).
+boot 4 "$(press 120 0x45 0x13 0x28 0x07 0x28 0x28 0x52 0x28 0x52)\n215 shot delete.ppm\n$(press 220 0x28)\n260 quit\n"
+if [ ! -e "$P/profiles/my-game" ] && cmp -s "$P/bmcoco.cfg" "$P/before.cfg"; then
+    pass "profiles: deleted, and Main's settings are still untouched"
+else
+    fail profiles "not deleted (see out/profiles/log4.txt)"
+fi
+
 echo "GPIO joysticks in the menu"
 # Menu, then down and fire on GPIO joystick 1: the same page as Down and
 # Enter on the keyboard (Disk Drives).
@@ -499,7 +550,7 @@ tz_keys() {
 }
 mkdir -p "$OUT/timezone"
 run timezone 60 "$TESTROMS" "" "$(tz_keys)"
-if grep -q "^timezone=330\$" "$OUT/timezone/bmcoco.cfg" 2>/dev/null; then
+if tr -d '\r' < "$OUT/timezone/bmcoco.cfg" 2>/dev/null | grep -q "^timezone=330\$"; then
     pass "timezone: UTC+5:30 is saved as 330 minutes"
 else
     fail timezone "bmcoco.cfg has $(grep '^timezone' "$OUT/timezone/bmcoco.cfg" 2>/dev/null || echo 'no timezone')"

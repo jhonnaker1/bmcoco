@@ -773,7 +773,6 @@ body.modal-open { overflow: hidden; }
   background: rgba(233, 169, 58, 0.14);
   white-space: nowrap;
 }
-.pf-chip.video { color: var(--cyan); background: rgba(143, 191, 166, 0.14); }
 .pf-badge {
   margin-left: auto;
   font-size: 11px;
@@ -787,8 +786,7 @@ body.modal-open { overflow: hidden; }
 .pf-name { font-weight: 700; font-size: 16px; overflow-wrap: anywhere; }
 .pf-rows { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
 .pf-row { display: flex; gap: 8px; min-width: 0; }
-.pf-row .k { color: var(--dim); flex: none; width: 66px; }
-.pf-row.sub .k { padding-left: 12px; }
+.pf-row .k { color: var(--dim); flex: none; width: 74px; }
 .pf-row .v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Cut in the middle: only the head shrinks; the tail keeps its size unless
    it is wider than the whole space by itself. */

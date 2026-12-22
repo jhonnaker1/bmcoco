@@ -17,6 +17,7 @@ seconds and can be switched off at any time.
 | `roms/`          | The CoCo's ROMs: you supply them (see ROMs)                 |
 | `disks/`, `tapes/`, `carts/`, `programs/` | For your CoCo files (any folder works) |
 | `screencaptures/` | Screen captures (made by the first one)                    |
+| `profiles/`       | Profiles (made by the first one, see Profiles)            |
 | `firmware/`      | Wi-Fi firmware                                              |
 
 Changed disk images are written back to the card two seconds after the CoCo
@@ -95,6 +96,35 @@ with it.
 
 Settings changed in the menu are kept in `bmcoco.cfg` and used at the next
 boot.
+
+## Profiles
+
+A profile is a complete setup with its own settings: a CoCo 3 with NitrOS-9
+on a hard disk, say, and a 64K CoCo 2 with joysticks for games. *Main* is
+the one that is always there, and all there is until you make another.
+
+- *Profiles, New from Current Settings* asks for a name, copies the settings
+  as they are, and reboots into the new profile. What you change from then on
+  is only changed there.
+- *Profiles, Select Profile* shows what a profile sets up and reboots into
+  it. It is also used at every power-on until you choose another.
+- *Rename Profile* renames the one running (not Main). *Delete Profile*
+  deletes one that isn't running, and its settings; disk images stay.
+
+The web UI's Profiles page does the same, except for making new ones.
+
+Some settings belong to the Pi rather than the CoCo and are the same in
+every profile: the network, web UI and PIN, time zone, logging,
+`task_time_us`, the display driver, resolution, screen size, CRT on the GPU,
+sound output and buffer, GPIO joysticks and the start-up screen. The ROMs and
+`xroar.conf` are shared too. Disks put in the drives by hand aren't part of a
+profile, as they aren't kept at a reboot.
+
+On the card, Main's settings and the shared ones are in `bmcoco.cfg`. Each
+other profile is a folder in `profiles`, with its name in `profile.txt` and
+its settings in its own `bmcoco.cfg`; `profiles/active.txt` says which one
+runs (`profile=` and the folder's name). If that one can't be read, or
+`active.txt` is deleted, Main starts.
 
 ## Keyboard
 
@@ -430,6 +460,8 @@ The web UI has:
   disk 0 or 1 (see Hard disks). `cmdline.txt`, `config.txt`, `bmcoco.cfg`,
   `xroar.conf` and `wpa_supplicant.conf` can be **edited** in the browser; changes take
   effect after a reboot, and the previous version is kept as `.bak`.
+- **Profiles**: what each profile sets up, to switch to, rename or delete
+  one, or edit its files (see Profiles). New ones are made in the menu.
 - **Screen Captures**: the pictures in `screencaptures`, as a list or a
   gallery, to look at, download and delete.
 
@@ -460,7 +492,8 @@ once.
 `cmdline.txt` is a single line of `name=value` options separated by spaces.
 The menu saves the options it changes to `bmcoco.cfg`, one `name=value` per
 line, and those win over `cmdline.txt`. Either file can be edited from the
-web UI.
+web UI. With a profile other than Main running, most are in the profile's
+own `bmcoco.cfg` (see Profiles).
 
 | Option              | Values                       | Default  | What it does |
 |---------------------|------------------------------|----------|--------------|

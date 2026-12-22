@@ -146,6 +146,7 @@ then
             exit 1
         fi
     }
+    run_tests "$SRC_DIR/tools/profiles_test/run_tests.sh"
     run_tests "$SRC_DIR/tools/hostsim/run_tests.sh"
     run_tests "$SRC_DIR/tools/pi4kms/run_tests.sh"
     run_tests "$SRC_DIR/tools/pi4scaler/run_tests.sh"

@@ -35,7 +35,14 @@ Fixes from the sibling projects and BMA800XL:
   a hard disk without starting it (BMA800XL)
 - The web UI asks its questions in its own pop-ups, and shows an upload's
   progress in the sidebar (BMA800XL)
-- Tests: a time zone half an hour off, the Network page's clock, screen
+- Profiles (the menu's Profiles page, and one in the web UI): complete
+  setups, each with its own settings, to switch between with a reboot. The
+  network, web UI, time zone, logging, display driver, picture size, sound
+  output and GPIO joysticks are the same in all of them. Without profiles
+  nothing changes on the card (BMA800XL, first in BMC64)
+- A setting can be up to 255 characters, not 71: a long path to a hard
+  disk or DriveWire image couldn't be saved
+- Tests: profiles and the settings files; a time zone half an hour off, the Network page's clock, screen
   captures, the web UI's media requests
 
 ## 0.5.15 – 2026-11-30

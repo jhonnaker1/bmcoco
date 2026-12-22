@@ -22,8 +22,8 @@
   BMA800XL's name and look, without the Update and Profiles pages.
 
   Modified for BMCoco. The drives under Files and the upload progress in
-  the sidebar, the Screen Captures page and the Media card are from
-  BMA800XL.
+  the sidebar, the Screen Captures and Profiles pages and the Media card
+  are from BMA800XL.
 -->
 
 <html lang="en">
@@ -50,6 +50,7 @@
       <a class="nav-item" href="#/files" data-view="files"><span class="ni-ico">▤</span>Files</a>
       <div class="nav-drives" id="nav-drives" hidden></div>
       <a class="nav-item" href="#/screen-captures" data-view="screen-captures"><span class="ni-ico">▧</span>Screen Captures</a>
+      <a class="nav-item" href="#/profiles" data-view="profiles"><span class="ni-ico">▣</span>Profiles</a>
     </nav>
     <label class="up-drop side-drop" id="fb-drop" hidden>
       <input type="file" id="fb-drop-file" multiple hidden>
@@ -235,6 +236,20 @@
             <button class="btn" type="submit" autofocus>Close</button>
           </form>
         </dialog>
+      </div>
+    </section>
+
+    <section class="view" id="view-profiles" hidden>
+      <div class="card">
+        <h2><span class="c-ico">▣</span>Profiles</h2>
+        <div class="fb-bar pf-bar">
+          <span class="pf-shared">Network, web UI, time zone, logging, picture size and sound output are the same in every profile; they are kept in /bmcoco.cfg, with Main’s settings.</span>
+          <button class="btn" id="pf-shared">✎ bmcoco.cfg</button>
+          <button class="btn" id="pf-refresh" title="Refresh">⟳</button>
+        </div>
+        <p class="msg pf-warn" id="pf-warn" hidden></p>
+        <div class="pf-grid" id="pf-list"></div>
+        <p class="msg" id="pf-status"></p>
       </div>
     </section>
 

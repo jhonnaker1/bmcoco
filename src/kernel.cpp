@@ -25,6 +25,8 @@
 #include "logging.h"
 #include "network.h"
 #include "pi45/board.h"
+#include "profiles/profiles.h"
+#include "settings.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -225,7 +227,7 @@ bool CKernel::Initialize(void) {
     return false;
   }
   // Settings saved by the BMCoco menu win over cmdline.txt.
-  mOptions.LoadSettings("SD:/bmcoco.cfg");
+  settings_load();
 
   // Until here the log went to the serial port. No setting means no log.
   const char *logging = mOptions.Get("enable_logging", "off");
@@ -238,6 +240,11 @@ bool CKernel::Initialize(void) {
     return false;
   }
   CGlueStdioInit(mConsole);
+  if (profiles_boot_message()[0] != '\0') {
+    mLogger.Write(FromKernel, LogWarning, "%s", profiles_boot_message());
+  } else if (!profiles_running_is_main()) {
+    mLogger.Write(FromKernel, LogNotice, "Profile: %s", profiles_running()->name);
+  }
   mLog.Flush();
 
   // Before USB, as BMC64 does: the Pi 3's Ethernet is a USB device and
@@ -1106,13 +1113,11 @@ double host_option_double(const char *name, double default_value) {
 }
 
 int host_option_set(const char *name, const char *value) {
-  Options *o = Options::Get();
-  return o && o->Set(name, value);
+  return settings_set(name, value);
 }
 
 int host_options_save(void) {
-  Options *o = Options::Get();
-  return o && o->SaveSettings();
+  return settings_save();
 }
 
 const char *host_model_name(void) {
