@@ -26,7 +26,17 @@ Fixes from the sibling projects and BMA800XL:
 - The Network page shows the clock (local time), or how long until the
   next try while it isn't set, and has *Sync Time Now* (BMA800XL 1.5.0);
   the page's network status line is brought up to date as it changes
-- Tests: a time zone half an hour off, the Network page's clock
+- Screen captures: Print Screen, F9 or the web UI saves the CoCo's picture
+  as a PNG file in `screencaptures`, numbered and named after the disk, tape
+  or cartridge. The web UI has a Screen Captures page, a list or a gallery
+  (BMA800XL)
+- The web UI shows what is in the disk drives, cartridge slot, cassette and
+  hard disks, and takes it out; Files inserts a disk in any drive, a tape or
+  a hard disk without starting it (BMA800XL)
+- The web UI asks its questions in its own pop-ups, and shows an upload's
+  progress in the sidebar (BMA800XL)
+- Tests: a time zone half an hour off, the Network page's clock, screen
+  captures, the web UI's media requests
 
 ## 0.5.15 – 2026-11-30
 

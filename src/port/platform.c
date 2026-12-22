@@ -74,6 +74,7 @@
 #include "bmcoco.h"
 #include "dwserver.h"
 #include "osd.h"
+#include "web_requests.h"
 
 /* ---- Settings ---------------------------------------------------------------- */
 
@@ -606,6 +607,8 @@ static void bm_draw(void *sptr)
 	if (osd_view)
 		return;
 	track_machine_rate();
+	/* Before anything is drawn over the picture. */
+	bmcoco_capture_frame(bm_vo);
 	turn_picture();
 	draw_disk_activity();
 	{
@@ -1314,11 +1317,13 @@ void emu_autostart_interrupt(const char *path)
 
 int bmcoco_pending_requests(void)
 {
-	return request_power >= 0 || request_coldstart || request_autostart;
+	return request_power >= 0 || request_coldstart || request_autostart
+	       || bmcoco_web_capture_waiting();
 }
 
 static void handle_requests(void)
 {
+	bmcoco_web_requests();
 	if (request_autostart) {
 		request_autostart = FALSE;
 		LOG_PRINT("Web UI: starting %s\n", autostart_path);
@@ -1364,6 +1369,8 @@ void bmcoco_idle(void)
 		sync_files(FALSE);
 		bmcoco_check_usb_sticks();
 	}
+	/* Media requests are done without closing the menus. */
+	bmcoco_web_requests();
 	if (request_power >= 0)
 		handle_requests();
 }
@@ -1508,6 +1515,11 @@ static void process_input(void)
 		if (usage == KEY_TURBO) {
 			if (pressed)
 				bmcoco_set_turbo(!turbo);
+			continue;
+		}
+		if (usage == KEY_CAPTURE || usage == USAGE_PRINT_SCREEN) {
+			if (pressed)
+				bmcoco_capture_key();
 			continue;
 		}
 		if (usage == KEY_RESET) {

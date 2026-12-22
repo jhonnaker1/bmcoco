@@ -21,7 +21,8 @@
 // Atari emulator's configuration files; BMC64's profile and keyboard map
 // files are removed. Uploads fill a 64 KB buffer before each SD write and
 // log their speed. The USB sticks are volumes USB, USB2 and USB3 (paths
-// "USB:/..."), while plugged in.
+// "USB:/..."), while plugged in. WebUiFsResolveFile and WebUiFsJsonString,
+// for the media endpoints, are from BMC64's drive attach and JsonStringTo.
 //
 // Modified for BMCoco: CoCo files.
 //
@@ -1099,6 +1100,65 @@ void WebUiFsAutostart(CSocket *socket, const char *query) {
   const char *ok = "{\"ok\":true}";
   webhttp::SendResponse(socket, 202, "Accepted", "application/json", ok,
                         (unsigned) strlen(ok));
+}
+
+// ---- for the media endpoints (webui_media.cpp) ----
+
+// From BMC64's src/webui/webui_fs.cpp (WebUiFsDriveAttach and VolumePath).
+boolean WebUiFsResolveFile(CSocket *socket, const char *query,
+                           char *volume_path, unsigned size) {
+  char clean[560];
+  if (ResolveTarget(socket, query, clean, sizeof(clean), TRUE) != 0) {
+    return FALSE;
+  }
+  sd_info info;
+  if (sd_stat_info(clean, &info) != SD_OK || info.is_dir) {
+    webhttp::SendText(socket, 404, "Not Found", "no such file\n");
+    return FALSE;
+  }
+  int n = clean[0] == '/'
+              ? snprintf(volume_path, size, "%s:%s", circle_get_disk_volume(),
+                         clean)
+              : snprintf(volume_path, size, "%s", clean);
+  if (n < 0 || (unsigned) n >= size) {
+    webhttp::SendText(socket, 400, "Bad Request", "path too long\n");
+    return FALSE;
+  }
+  return TRUE;
+}
+
+// From BMC64's src/webui/webui_fs.cpp (JsonStringTo).
+boolean WebUiFsJsonString(const char *s, char *out, unsigned size,
+                          unsigned *used) {
+  unsigned n = *used;
+  if (n + 1 >= size) return FALSE;
+  out[n++] = '"';
+  for (const unsigned char *p = (const unsigned char *) s; *p != '\0'; p++) {
+    unsigned char c = *p;
+    if (n + 7 >= size) return FALSE;  // longest: \u00XX
+    if (c == '"' || c == '\\') {
+      out[n++] = '\\';
+      out[n++] = (char) c;
+    } else if (c < 0x20) {
+      n += (unsigned) snprintf(out + n, size - n, "\\u%04x", c);
+    } else if (c < 0x80) {
+      out[n++] = (char) c;
+    } else {
+      unsigned cp = kCp850High[c - 0x80];
+      if (cp < 0x800) {
+        out[n++] = (char) (0xC0 | (cp >> 6));
+        out[n++] = (char) (0x80 | (cp & 0x3F));
+      } else {
+        out[n++] = (char) (0xE0 | (cp >> 12));
+        out[n++] = (char) (0x80 | ((cp >> 6) & 0x3F));
+        out[n++] = (char) (0x80 | (cp & 0x3F));
+      }
+    }
+  }
+  if (n + 1 >= size) return FALSE;
+  out[n++] = '"';
+  *used = n;
+  return TRUE;
 }
 
 #endif  // BMC64_WEBUI

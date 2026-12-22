@@ -16,6 +16,7 @@ seconds and can be switched off at any time.
 | `xroar.conf`     | Optional: XRoar's own configuration file, for anything else |
 | `roms/`          | The CoCo's ROMs: you supply them (see ROMs)                 |
 | `disks/`, `tapes/`, `carts/`, `programs/` | For your CoCo files (any folder works) |
+| `screencaptures/` | Screen captures (made by the first one)                    |
 | `firmware/`      | Wi-Fi firmware                                              |
 
 Changed disk images are written back to the card two seconds after the CoCo
@@ -102,6 +103,7 @@ boot.
 | F12                    | BMCoco menu                                   |
 | F11                    | Rate limit off/on (XRoar's Shift+F12)         |
 | F10, Shift+F10         | Reset, hard reset                             |
+| Print Screen, F9       | Save a screen capture                         |
 | Esc                    | BREAK                                         |
 | Home                   | CLEAR                                         |
 | Arrow keys, Tab        | Arrow keys (Tab is right arrow)               |
@@ -123,6 +125,13 @@ Characters* in the menu, and the PC keys then sit in the CoCo's places
 F10 is the CoCo's reset button: the program in memory may catch it, as
 some games do (Shock Trooper freezes, others restart). Shift+F10 clears the
 memory first, as switching off and on does.
+
+Print Screen, or F9 on a keyboard without it, saves the CoCo's picture as a
+PNG file in the card's `screencaptures` folder, and shows its name. The
+files are numbered, and named after the cartridge file, the disk in drive 0
+or the tape: `000012-zaxxon.png`. The picture is as the CoCo draws it,
+upright if *Rotation* turns it, without the disk line, notifications or CRT
+effects. The web UI can take, show and download them too.
 
 ## Joysticks
 
@@ -403,7 +412,10 @@ Open that address in a browser.
 
 The web UI has:
 
-- **Dashboard**: the Pi's model, address, uptime, temperature, power and
+- **Dashboard**: what is in the four disk drives, the cartridge slot, the
+  cassette and the two hard disks, each with a button to take it out
+  (unplugging the cartridge restarts the machine, and it stays out after a
+  reboot); **Take Screen Capture**; the Pi's model, address, uptime, temperature, power and
   throttling warnings and free space on the card. Buttons to **Hard Reset**
   the CoCo (power it off and on), **Reboot** BMCoco, **Shut Down** (the
   Pi halts; switch it off, then on again to restart; a Pi 400 switches
@@ -413,9 +425,13 @@ The web UI has:
   while a stick is plugged in; reload the page after plugging one in);
   upload (or drag and drop) files into a folder, download, rename, delete, and create folders. Clicking a disk
   image, program, cartridge or tape **starts it** on the CoCo, the same as
-  *Run a Program*. `cmdline.txt`, `config.txt`, `bmcoco.cfg`,
+  *Run a Program*. A file's *Actions* also **inserts** a disk in any drive
+  or a tape in the cassette without starting it, or uses an image as hard
+  disk 0 or 1 (see Hard disks). `cmdline.txt`, `config.txt`, `bmcoco.cfg`,
   `xroar.conf` and `wpa_supplicant.conf` can be **edited** in the browser; changes take
   effect after a reboot, and the previous version is kept as `.bak`.
+- **Screen Captures**: the pictures in `screencaptures`, as a list or a
+  gallery, to look at, download and delete.
 
 Uploads can't overwrite `cmdline.txt`, `config.txt` or `wpa_supplicant.conf`
 (edit them instead), or anything in `firmware`. Everything else, including

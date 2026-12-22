@@ -23,8 +23,8 @@ enum {
 	USAGE_A = 0x04,
 	USAGE_RETURN = 0x28, USAGE_ESCAPE = 0x29, USAGE_BACKSPACE = 0x2a,
 	USAGE_TAB = 0x2b, USAGE_SPACE = 0x2c,
-	USAGE_F1 = 0x3a, USAGE_F10 = 0x43, USAGE_F11 = 0x44, USAGE_F12 = 0x45,
-	USAGE_PAUSE = 0x48, USAGE_HOME = 0x4a, USAGE_PAGEUP = 0x4b,
+	USAGE_F1 = 0x3a, USAGE_F9 = 0x42, USAGE_F10 = 0x43, USAGE_F11 = 0x44,
+	USAGE_F12 = 0x45, USAGE_PRINT_SCREEN = 0x46, USAGE_PAUSE = 0x48, USAGE_HOME = 0x4a, USAGE_PAGEUP = 0x4b,
 	USAGE_DELETE = 0x4c, USAGE_END = 0x4d, USAGE_PAGEDOWN = 0x4e,
 	USAGE_RIGHT = 0x4f, USAGE_LEFT = 0x50, USAGE_DOWN = 0x51, USAGE_UP = 0x52,
 	USAGE_KP_ENTER = 0x58, USAGE_POWER = 0x66,
@@ -36,6 +36,8 @@ enum {
 #define KEY_MENU   USAGE_F12
 #define KEY_TURBO  USAGE_F11
 #define KEY_RESET  USAGE_F10
+/* A screen capture: Print Screen, or F9 on keyboards without it. */
+#define KEY_CAPTURE USAGE_F9
 
 /* platform.c */
 void bmcoco_main(void);
@@ -83,6 +85,23 @@ const char *bmcoco_rom_file(const char *name);
 void bmcoco_request_power(int power_off);
 /* Web UI requests waiting to be done; menus close for them. */
 int bmcoco_pending_requests(void);
+
+/* menu.c: also for the web UI (web_requests.c). A hard disk image, with
+   XRoar's IDE interface plugged in if no cartridge with hard disks is;
+   returns why it can't, or NULL. Cartridge > None. What is in the machine,
+   and what a screen capture is named after. */
+const char *bmcoco_insert_hd(int drive, const char *path);
+void bmcoco_eject_hd(int drive);
+void bmcoco_unplug_cart(void);
+struct bmcoco_media;
+void bmcoco_media_read(struct bmcoco_media *media);
+const char *bmcoco_capture_source(void);
+
+/* screen_capture.c: a PNG of the picture in /screencaptures, taken in the
+   next frame (Print Screen and F9), and each frame's check for one. */
+struct vo_interface;
+void bmcoco_capture_key(void);
+void bmcoco_capture_frame(struct vo_interface *vo);
 
 /* joystick.c: the CoCo's joysticks from gamepads and the GPIO header. */
 extern struct joystick_module bmcoco_js_mod;

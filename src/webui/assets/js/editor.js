@@ -30,6 +30,7 @@
 import { $, normPath } from "./util.js";
 import * as api from "./api.js";
 import { rebootNow } from "./dashboard.js";
+import { popupConfirm } from "./popup-dialog.js";
 
 // Files the emulator's own menus also write; a menu save overwrites edits
 // made here until the next reboot.
@@ -117,18 +118,27 @@ function close(result) {
   s.resolve(result);
 }
 
-function requestCancel() {
+async function requestCancel() {
   if (session.busy) return;
-  if (isDirty() && !confirm("Discard your changes to " + session.name + "?")) return;
-  close({ saved: false, rebooting: false });
+  if (isDirty() && !(await popupConfirm({
+    title: "Discard your changes to " + session.name + "?",
+    ok: "Discard",
+    cancel: "Keep editing",
+    danger: true,
+  }))) return;
+  // The editor may have been closed while the question was open.
+  if (session) close({ saved: false, rebooting: false });
 }
 
 async function save(andReboot) {
   const s = session;
   if (!canSave()) return;
-  if (andReboot && !confirm(
-      "Save " + s.name + " and reboot BMCoco now?\n\n" +
-      "Any unsaved emulator state will be lost.")) return;
+  if (andReboot && !(await popupConfirm({
+    title: "Save " + s.name + " and reboot BMCoco now?",
+    text: "Any unsaved emulator state will be lost.",
+    ok: "Save and reboot",
+  }))) return;
+  if (session !== s) return;
 
   s.busy = true;
   ta().readOnly = true;

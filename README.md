@@ -99,6 +99,7 @@ the [User Guide](docs/USER_GUIDE.md#display-and-timing).
 | F12                  | Menu                                                 |
 | F11                  | Rate limit off/on (as fast as the Pi can)            |
 | F10 / Shift+F10      | Reset / hard reset (power off and on)                |
+| Print Screen / F9    | Save a screen capture                                |
 | Esc                  | BREAK                                                |
 | Home                 | CLEAR                                                |
 | Arrow keys           | The CoCo's arrow keys                                |

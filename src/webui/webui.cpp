@@ -23,7 +23,9 @@
 // arrives on one, so a browser's spare connections neither hold up nor
 // lose requests.
 //
-// Modified for BMCoco: the CoCo machine, files and colours.
+// Modified for BMCoco: the CoCo machine, files and colours; the screen
+// capture and media endpoints, from BMA800XL, for the CoCo's drives,
+// cassette, cartridge and hard disks.
 //
 // Minimal HTTP/1.1 server for the LAN web UI, from BMC64. Runs as two
 // Circle scheduler tasks: one accepts connections, the other answers the
@@ -36,7 +38,10 @@
 // POST /api/shutdown, POST /api/reset, GET /api/volumes, GET /api/fs/list, GET /api/fs/download,
 // POST /api/fs/upload, POST /api/fs/save, POST /api/fs/delete,
 // POST /api/fs/mkdir, POST /api/fs/rename, POST /api/fs/autostart,
-// POST /api/webui/disable.
+// POST /api/screen-capture, POST /api/drive/attach, POST /api/drive/detach,
+// POST /api/cart/detach, POST /api/tape/attach, POST /api/tape/detach,
+// POST /api/hard-disk/attach, POST /api/hard-disk/detach (in
+// webui_media.cpp), POST /api/webui/disable.
 //
 // When a PIN is configured, every request must carry HTTP Basic Auth
 // (Authorization: Basic base64(<user>:<pin>)); the username is ignored.
@@ -50,6 +55,8 @@
 #include "webui_fs.h"
 #include "webui_http.h"
 #include "webui_machine.h"
+#include "webui_media.h"
+#include "../port/web_requests.h"
 
 #include <circle/bcmpropertytags.h>
 #include <circle/logger.h>
@@ -250,6 +257,11 @@ void JsonText(const char *s, char *out, unsigned out_size) {
   out[n] = '\0';
 }
 
+// What is in the machine (webui_media.cpp), and the whole status reply. Each
+// path can be up to FILENAME_MAX; kept off the task's stack.
+char s_media_json[20 * 1024];
+char s_status[21 * 1024];
+
 void HandleStatus(CSocket *socket) {
   char ip[32];
   boolean have_ip = circle_get_network_ip_address(ip, sizeof(ip)) != 0;
@@ -272,18 +284,23 @@ void HandleStatus(CSocket *socket) {
   char machine[128];
   JsonText(WebUiMachineName(), machine, sizeof(machine));
 
-  char body[1024];
+  if (WebUiMediaJson(s_media_json, sizeof(s_media_json)) < 0) {
+    SendText(socket, 500, "Internal Server Error", "status encode error\n");
+    return;
+  }
+
+  char *body = s_status;
   int length = snprintf(
-      body, sizeof(body),
+      body, sizeof(s_status),
       "{\"hostname\":\"%s\",\"version\":\"%s\",\"git\":\"%s\",\"machine\":\"%s\","
       "\"model\":\"%s\",\"ip\":\"%s\",\"net_status\":%d,\"net_text\":\"%s\","
       "\"uptime_secs\":%u,\"soc_temp_c\":%s,\"throttled\":%s,"
-      "\"caps\":%s}",
+      "\"caps\":%s,%s}",
       WEBUI_HOSTNAME, BMCOCO_VERSION, BMCOCO_GIT, machine,
       model != 0 ? model : "",
       have_ip ? ip : "", net_status, NetStatusText(net_status), uptime,
-      soc_temp, throttled, caps);
-  if (length < 0 || (unsigned) length >= sizeof(body)) {
+      soc_temp, throttled, caps, s_media_json);
+  if (length < 0 || (unsigned) length >= sizeof(s_status)) {
     SendText(socket, 500, "Internal Server Error", "status encode error\n");
     return;
   }
@@ -609,6 +626,36 @@ boolean HandleConnection(CSocket *socket, const CIPAddress &client_ip,
     return FALSE;
   }
 
+  if (is_post && (strcmp(target, "/api/drive/attach") == 0 ||
+                  strcmp(target, "/api/drive/detach") == 0 ||
+                  strcmp(target, "/api/cart/detach") == 0 ||
+                  strcmp(target, "/api/tape/attach") == 0 ||
+                  strcmp(target, "/api/tape/detach") == 0 ||
+                  strcmp(target, "/api/hard-disk/attach") == 0 ||
+                  strcmp(target, "/api/hard-disk/detach") == 0)) {
+    // Same cross-site protection as /api/fs/save above.
+    if (!HasHeader(request, "x-bmcoco-web:")) {
+      SendText(socket, 403, "Forbidden", "missing X-BMCoco-Web header\n");
+      return FALSE;
+    }
+    if (strcmp(target, "/api/drive/attach") == 0) {
+      WebUiMediaDriveAttach(socket, query);
+    } else if (strcmp(target, "/api/drive/detach") == 0) {
+      WebUiMediaDriveDetach(socket, query);
+    } else if (strcmp(target, "/api/cart/detach") == 0) {
+      WebUiMediaCartDetach(socket);
+    } else if (strcmp(target, "/api/tape/attach") == 0) {
+      WebUiMediaTapeAttach(socket, query);
+    } else if (strcmp(target, "/api/tape/detach") == 0) {
+      WebUiMediaTapeDetach(socket);
+    } else if (strcmp(target, "/api/hard-disk/attach") == 0) {
+      WebUiMediaHardDiskAttach(socket, query);
+    } else {
+      WebUiMediaHardDiskDetach(socket, query);
+    }
+    return FALSE;
+  }
+
   if (is_post && strcmp(target, "/api/webui/disable") == 0) {
     const char *ok = "{\"ok\":true}";
     SendResponse(socket, 200, "OK", "application/json", ok,
@@ -648,6 +695,36 @@ boolean HandleConnection(CSocket *socket, const CIPAddress &client_ip,
                  (unsigned) strlen(ok));
     CLogger::Get()->Write(WEBUI_LOG, LogNotice,
                           "Hard reset requested via web UI");
+    return FALSE;
+  }
+
+  if (is_post && strcmp(target, "/api/screen-capture") == 0) {
+    if (!HasHeader(request, "x-bmcoco-web:")) {
+      SendText(socket, 403, "Forbidden", "missing X-BMCoco-Web header\n");
+      return FALSE;
+    }
+    if (!bmcoco_request_screen_capture()) {
+      SendText(socket, 409, "Conflict", "a screen capture is already in progress\n");
+      return FALSE;
+    }
+    char name[BMCOCO_CAPTURE_FILENAME_MAX];
+    const u64 start = CTimer::GetClockTicks64();
+    bmcoco_capture_result result;
+    do {
+      bool timeout = CTimer::GetClockTicks64() - start >= 5 * CLOCKHZ;
+      result = bmcoco_screen_capture_result(name, timeout);
+      if (result == BMCOCO_CAPTURE_PENDING)
+        CScheduler::Get()->MsSleep(20);
+    } while (result == BMCOCO_CAPTURE_PENDING);
+    if (result == BMCOCO_CAPTURE_SAVED) {
+      SendText(socket, 200, "OK", name);
+    } else if (result == BMCOCO_CAPTURE_TIMED_OUT) {
+      SendText(socket, 504, "Gateway Timeout",
+               "screen capture timed out; check the Screen Captures list\n");
+    } else {
+      SendText(socket, 500, "Internal Server Error",
+               "could not save the screen capture; see the emulator log\n");
+    }
     return FALSE;
   }
 

@@ -38,6 +38,10 @@
  *   <frame> shot <file.ppm>        save the visible screen
  *   <frame> audio                  print audio statistics
  *   <frame> webui <reboot|coldstart>  a request from the web UI
+ *   <frame> webui capture          a screen capture; its result is printed
+ *   <frame> webui media            print what is in the machine
+ *   <frame> webui disk|hd <n> <path>, tape <path>  insert an image
+ *   <frame> webui eject disk|hd <n>, eject tape, eject cart
  *   <frame> run <path>             the web UI starts a file
  *   <frame> peek <mark> <count>    print COUNT bytes of the CoCo's RAM after
  *                                  the 4 characters MARK
@@ -79,6 +83,7 @@
 #include "ram.h"
 #include "xroar.h"
 #include "live.h"
+#include "../../src/port/web_requests.h"
 
 /* Sends made, and their bytes: each would be a packet of its own on the
    Pi (Circle sends each one as a TCP segment). */
@@ -579,6 +584,69 @@ static void type_step(void)
 	typing_up = 1;
 }
 
+/* ---- The web UI's media and capture requests ------------------------------- */
+
+static int capture_asked;
+static unsigned media_ticket;
+static int media_asked;
+
+static void web_media_command(const char *args)
+{
+	char path[300] = "";
+	int unit = 0, queued;
+	if (strcmp(args, "capture") == 0) {
+		queued = bmcoco_request_screen_capture();
+		capture_asked |= queued;
+	} else if (strcmp(args, "media") == 0) {
+		media_ticket = bmcoco_request_media();
+		media_asked = 1;
+		return;
+	} else if (sscanf(args, "disk %d %299[^\n]", &unit, path) == 2) {
+		queued = bmcoco_request_disk_insert(unit, path);
+	} else if (sscanf(args, "hd %d %299[^\n]", &unit, path) == 2) {
+		queued = bmcoco_request_hard_disk_insert(unit, path);
+	} else if (sscanf(args, "tape %299[^\n]", path) == 1) {
+		queued = bmcoco_request_tape_insert(path);
+	} else if (sscanf(args, "eject disk %d", &unit) == 1) {
+		queued = bmcoco_request_disk_eject(unit);
+	} else if (sscanf(args, "eject hd %d", &unit) == 1) {
+		queued = bmcoco_request_hard_disk_eject(unit);
+	} else if (strcmp(args, "eject tape") == 0) {
+		queued = bmcoco_request_tape_eject();
+	} else if (strcmp(args, "eject cart") == 0) {
+		queued = bmcoco_request_cart_eject();
+	} else {
+		fprintf(stderr, "[sim] invalid webui command: %s\n", args);
+		exit(1);
+	}
+	if (!queued)
+		fprintf(stderr, "[sim] frame %ld: refused: webui %s\n", frame, args);
+}
+
+/* Prints the answers when the emulator has given them. */
+static void web_answers(void)
+{
+	if (capture_asked) {
+		char name[BMCOCO_CAPTURE_FILENAME_MAX] = "";
+		enum bmcoco_capture_result r = bmcoco_screen_capture_result(name, 0);
+		if (r != BMCOCO_CAPTURE_PENDING) {
+			fprintf(stderr, "[sim] frame %ld: capture %s\n", frame,
+			        r == BMCOCO_CAPTURE_SAVED ? name : "failed");
+			capture_asked = 0;
+		}
+	}
+	if (media_asked) {
+		static struct bmcoco_media m;
+		if (bmcoco_media_get(media_ticket, &m)) {
+			fprintf(stderr, "[sim] frame %ld: media 0=[%s] 1=[%s] 2=[%s] 3=[%s] cart=[%s] "
+			        "file=[%s] tape=[%s] hd0=[%s] hd1=[%s] interface=[%s]\n", frame,
+			        m.drive[0], m.drive[1], m.drive[2], m.drive[3], m.cart, m.cart_file,
+			        m.cassette, m.hard_disk[0], m.hard_disk[1], m.hard_disk_interface);
+			media_asked = 0;
+		}
+	}
+}
+
 /* ---- Script ----------------------------------------------------------------- */
 
 static char line[1100];
@@ -587,6 +655,7 @@ static long line_frame = -1;
 
 static void run_script(void)
 {
+	web_answers();
 	for (;;) {
 		char cmd[32];
 		int n;
@@ -656,6 +725,8 @@ static void run_script(void)
 				bmcoco_request_power(0);
 			else if (strstr(line + n, "coldstart"))
 				bmcoco_request_coldstart();
+			else
+				web_media_command(line + n + 1);
 		} else if (strcmp(cmd, "audio") == 0) {
 			fprintf(stderr, "[sim] frame %ld: audio written %ld frames in %ld writes, "
 			        "queue before write min %.0f, after write max %.0f, underruns %ld, "

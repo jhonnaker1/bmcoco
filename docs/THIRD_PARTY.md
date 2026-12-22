@@ -60,6 +60,10 @@ BMCoco uses the [Mesa 3D graphics library](https://mesa3d.org/)'s Broadcom V3D d
 - **Adapted into the shader compiler tool** ([`tools/v3dshader/`](../tools/v3dshader/)): the shader preparation that Mesa's drivers do before compiling. The tool is built on a PC against Mesa 25.2.8 and is not part of the SD card.
 - **As the shader compiler:** the compiled shaders in `src/v3d/` (`shader_*.h`, `shader71_*.h`) are output of Mesa 25.2.8's V3D compiler. Compiling with Mesa doesn't make them Mesa code: the crt-pi shaders are under crt-pi's licence (above), the others are BMCoco's.
 
+## zlib
+
+BMCoco compresses its screen captures with [zlib](https://github.com/madler/zlib) 1.3.2 by Jean-loup Gailly and Mark Adler, under the zlib licence. The files it uses are unmodified, in [`third_party/zlib/`](../third_party/zlib/) (see its `UPDATING.md`); the licence is also in [`sdcard/licenses/zlib.txt`](../sdcard/licenses/zlib.txt).
+
 ## Linux
 
 For the 3D GPU of the Raspberry Pi 4 and Pi 5, BMCoco adapts parts of the Linux kernel's V3D driver and BCM2835 power domain driver ([`src/v3d/`](../src/v3d/)), from the [Raspberry Pi kernel](https://github.com/raspberrypi/linux/tree/rpi-6.18.y) (`rpi-6.18.y`), under the GNU General Public License version 2 or later. See [`sdcard/licenses/Linux-V3D.txt`](../sdcard/licenses/Linux-V3D.txt) and [`sdcard/licenses/GPL-2.0.txt`](../sdcard/licenses/GPL-2.0.txt).

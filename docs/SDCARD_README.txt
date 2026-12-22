@@ -16,6 +16,7 @@ video, keyboard, sound, network.
   F12           Menu                F10 / Shift+F10  Reset / hard reset
   F11           Turbo               Esc              BREAK
   Home          CLEAR               Alt, Caps Lock   CoCo 3 ALT, CTRL
+  Print Screen  Screen capture      F9               Screen capture
 
 Gamepads are the CoCo's joysticks: stick or D-pad to move, A to fire,
 X Space, Y Enter, Home (or Select+Start) for the menu.

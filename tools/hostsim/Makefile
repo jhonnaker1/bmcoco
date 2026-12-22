@@ -7,6 +7,7 @@
 
 ROOT := ../..
 XROAR := $(ROOT)/third_party/xroar
+ZLIB := $(ROOT)/third_party/zlib
 include $(ROOT)/src/port/xroar.mk
 
 XROAR_VERSION := $(shell $(ROOT)/tools/xroar_version.sh)
@@ -24,6 +25,8 @@ OBJS := $(addprefix $(OUT)/portalib/,$(XROAR_PORTALIB_SRCS:.c=.o)) \
         $(addprefix $(OUT)/xroar/,$(XROAR_SRCS:.c=.o)) \
         $(OUT)/port/platform.o $(OUT)/port/joystick.o $(OUT)/port/menu.o \
         $(OUT)/port/osd.o $(OUT)/port/activity.o $(OUT)/port/becker.o $(OUT)/port/cartbus.o $(OUT)/port/dwserver.o $(OUT)/port/hires.o $(OUT)/port/rs232.o $(OUT)/port/netcall.o $(OUT)/port/posix_extra.o \
+        $(OUT)/port/screen_capture.o $(OUT)/port/screen_capture_name.o $(OUT)/port/web_requests.o \
+        $(addprefix $(OUT)/zlib/,adler32.o crc32.o zutil.o deflate.o trees.o) \
         $(OUT)/host_sim.o $(OUT)/live.o
 
 all: $(OUT)/bmcoco_sim
@@ -40,11 +43,17 @@ $(OUT)/xroar/%.o: $(XROAR)/src/%.c $(ROOT)/src/port/config.h
 	@$(CC) $(CFLAGS) -w -c -o $@ $<
 
 $(OUT)/port/%.o: $(ROOT)/src/port/%.c $(ROOT)/src/port/config.h $(ROOT)/src/port/bmcoco.h \
-                 $(ROOT)/src/port/osd.h $(ROOT)/src/host.h
+                 $(ROOT)/src/port/osd.h $(ROOT)/src/port/web_requests.h $(ROOT)/src/host.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Wall -Wextra -Wno-unused-parameter -c -o $@ $<
 
-$(OUT)/host_sim.o: host_sim.c live.h $(ROOT)/src/host.h
+$(OUT)/port/screen_capture.o: CFLAGS += -DZ_SOLO -I $(ZLIB)
+
+$(OUT)/zlib/%.o: $(ZLIB)/%.c
+	@mkdir -p $(dir $@)
+	@$(CC) $(CFLAGS) -DZ_SOLO -w -c -o $@ $<
+
+$(OUT)/host_sim.o: host_sim.c live.h $(ROOT)/src/host.h $(ROOT)/src/port/web_requests.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Wall -c -o $@ $<
 

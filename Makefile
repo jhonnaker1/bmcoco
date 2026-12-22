@@ -32,13 +32,18 @@ XROAR_OBJS := $(addprefix $(BUILD)/portalib/,$(XROAR_PORTALIB_SRCS:.c=.o)) \
               $(addprefix $(BUILD)/xroar/,$(XROAR_SRCS:.c=.o))
 XROAR_LIB := $(BUILD)/libxroar.a
 
+# zlib's compression, for PNG screen captures (third_party/zlib/UPDATING.md).
+ZLIB_OBJS := $(addprefix third_party/zlib/,adler32.o crc32.o zutil.o deflate.o trees.o)
+
 OBJS = src/main.o src/kernel.o src/logging.o src/options.o \
        src/port/platform.o src/port/joystick.o src/port/menu.o src/port/osd.o \
        src/port/activity.o src/port/becker.o src/port/cartbus.o src/port/dwserver.o src/port/hires.o src/port/rs232.o src/port/netcall.o src/port/posix_extra.o src/port/fswrap.o \
+       src/port/screen_capture.o src/port/screen_capture_name.o src/port/web_requests.o \
        src/network.o src/network_time_sync.o \
        src/webui/webui.o src/webui/webui_http.o src/webui/webui_fs.o \
-       src/webui/webui_machine.o src/webui/webui_assets.o \
-       src/sdcard/sd_fs_fatfs.o src/sdcard/sd_fs_file.o
+       src/webui/webui_machine.o src/webui/webui_media.o src/webui/webui_assets.o \
+       src/sdcard/sd_fs_fatfs.o src/sdcard/sd_fs_file.o \
+       $(ZLIB_OBJS)
 
 # Display and sound. The Pi 2 and 3 use the VideoCore through VCHIQ
 # (dispmanx, from BMC64); the Pi 4 and 5 use Circle's framebuffer and HDMI
@@ -88,6 +93,11 @@ XROAR_INCLUDE = -DHAVE_CONFIG_H -I src/port -I $(XROAR) -I $(XROAR)/src -I $(XRO
                 -U__INT32_TYPE__ -D__INT32_TYPE__=int \
                 -U__UINT32_TYPE__ '-D__UINT32_TYPE__=unsigned int'
 src/port/%.o src/port/%.d: CFLAGS += $(XROAR_INCLUDE) -std=gnu11
+
+# zlib without its gz* file functions; screen_capture.c supplies zalloc and
+# zfree. It is built unchanged, without warnings, like XRoar.
+third_party/zlib/%.o third_party/zlib/%.d: CFLAGS += -DZ_SOLO -w
+src/port/screen_capture.o src/port/screen_capture.d: CFLAGS += -DZ_SOLO -I third_party/zlib
 
 # XRoar itself: compiled into build/ so the submodule stays clean.
 XROAR_CFLAGS = $(XROAR_INCLUDE) -std=gnu11 -w

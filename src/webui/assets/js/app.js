@@ -20,7 +20,7 @@
 // Modified for BMA800XL from BMC64's src/webui/assets/js/app.js: without
 // the Profiles and Update pages.
 //
-// Modified for BMCoco.
+// Modified for BMCoco; the Screen Captures page is from BMA800XL.
 //
 // Entry point: wires the modules together and switches between views.
 //
@@ -29,6 +29,8 @@
 //   machine.js    the running machine and what the web UI can do on it
 //   dashboard.js  status polling, hardware / storage meters, reboot & reset
 //   files.js      file browser (SD card and USB sticks)
+//   screen-captures.js  screen capture list and preview
+//   popup-dialog.js  every question the web UI asks
 //   menu.js       pop-up menu for a file row's Actions button
 //   editor.js     overlay editor for config files
 //
@@ -36,14 +38,18 @@
 import { $ } from "./util.js";
 import { initDashboard, refreshVolumes, startStatusPolling } from "./dashboard.js";
 import { initFiles, loadDir, filesHash, pathFromHash } from "./files.js";
+import { initScreenCaptures, showScreenCaptures, hideScreenCaptures } from "./screen-captures.js";
 import { initEditor } from "./editor.js";
 import { loadMachine } from "./machine.js";
 
 function route() {
   const hash = location.hash || "#/dashboard";
-  const view = hash.startsWith("#/files") ? "files" : "dashboard";
+  const view = hash.startsWith("#/files") ? "files"
+             : hash === "#/screen-captures" ? "screen-captures" : "dashboard";
   $("view-dashboard").hidden = view !== "dashboard";
   $("view-files").hidden = view !== "files";
+  $("view-screen-captures").hidden = view !== "screen-captures";
+  if (view !== "screen-captures") hideScreenCaptures();
   $("fb-drop").hidden = view !== "files";
 
   document.querySelectorAll(".nav-item[data-view]").forEach((el) => {
@@ -52,6 +58,8 @@ function route() {
 
   if (view === "files") {
     loadDir(pathFromHash());
+  } else if (view === "screen-captures") {
+    showScreenCaptures();
   } else {
     refreshVolumes();
   }
@@ -59,6 +67,7 @@ function route() {
 
 initDashboard();
 initFiles();
+initScreenCaptures();
 initEditor();
 
 $("qa-files").addEventListener("click", () => { location.hash = filesHash("/"); });

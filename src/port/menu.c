@@ -59,6 +59,7 @@
 #include "bmcoco.h"
 #include "dwserver.h"
 #include "osd.h"
+#include "web_requests.h"
 
 #ifndef BMCOCO_VERSION
 #define BMCOCO_VERSION "dev"
@@ -301,14 +302,16 @@ static void drive_menu(int drive)
 {
 	enum { D_INSERT, D_EJECT, D_PROTECT };
 	char title[32], protect_text[8];
+	/* A copy: the web UI can eject the disk while the menu is open. */
+	char name[64];
 	int sel = 0;
 	snprintf(title, sizeof(title), "Drive %d", drive);
 	for (;;) {
 		struct vdisk *disk = disk_in(drive);
 		struct osd_item items[5];
 		int n = 0, chosen;
-		items[n++] = (struct osd_item){
-			disk ? base_name(disk->filename) : "(empty)", NULL, OSD_ITEM_LABEL, -1};
+		snprintf(name, sizeof(name), "%s", disk ? base_name(disk->filename) : "(empty)");
+		items[n++] = (struct osd_item){name, NULL, OSD_ITEM_LABEL, -1};
 		items[n++] = (struct osd_item){"", NULL, OSD_ITEM_LABEL, -1};
 		items[n++] = (struct osd_item){"Insert Disk...", NULL, OSD_ITEM_SUBMENU, D_INSERT};
 		if (disk != NULL) {
@@ -395,25 +398,22 @@ static struct cart_config *hd_cart(void)
 
 /* Puts PATH in hard disk DRIVE, first plugging in XRoar's IDE interface if
    no cartridge with hard disks is (then the machine is reset). Kept for
-   the next boot (hd0, hd1, hd_cart in bmcoco.cfg). */
-static void insert_hd(int drive, const char *path)
+   the next boot (hd0, hd1, hd_cart in bmcoco.cfg). Returns why it can't,
+   or NULL. Also for the web UI (web_requests.c). */
+const char *bmcoco_insert_hd(int drive, const char *path)
 {
 	struct cart_config *cc = hd_cart();
 	char key[8];
 	int plugged = FALSE;
 	if (cc == NULL) {
 		sds rom = romlist_find("@glenside_ide");
-		if (rom == NULL) {
-			osd_message("The IDE interface needs HDB-DOS (hdblba.rom) or YA-DOS "
-			            "(yados.rom) in the roms folder.", TRUE);
-			return;
-		}
+		if (rom == NULL)
+			return "The IDE interface needs HDB-DOS (hdblba.rom) or YA-DOS "
+			       "(yados.rom) in the roms folder.";
 		sdsfree(rom);
 		cc = cart_config_by_name("ide");
-		if (cc == NULL) {
-			osd_message("XRoar has no IDE interface.", TRUE);
-			return;
-		}
+		if (cc == NULL)
+			return "XRoar has no IDE interface.";
 		ui_update_state(-1, ui_tag_cartridge, cc->id, NULL);
 		plugged = TRUE;
 	}
@@ -425,9 +425,17 @@ static void insert_hd(int drive, const char *path)
 		xroar_hard_reset();
 		osd_notify("IDE interface plugged in");
 	}
+	return NULL;
 }
 
-static void eject_hd(int drive)
+static void insert_hd(int drive, const char *path)
+{
+	const char *error = bmcoco_insert_hd(drive, path);
+	if (error != NULL)
+		osd_message(error, TRUE);
+}
+
+void bmcoco_eject_hd(int drive)
 {
 	char key[8];
 	xroar_insert_hd_file(drive, NULL);
@@ -473,7 +481,7 @@ static void hard_disks_menu(void)
 			break;
 		case H_EJECT0:
 		case H_EJECT1:
-			eject_hd(chosen == H_EJECT0 ? 0 : 1);
+			bmcoco_eject_hd(chosen == H_EJECT0 ? 0 : 1);
 			break;
 		default:
 			return;
@@ -659,6 +667,15 @@ static void save_cart_choice(const char *name)
 	bmcoco_apply_machine_settings(xroar.machine_config);
 }
 
+/* Cartridge > None, also for the web UI: kept for the next boot, and the
+   machine restarts. */
+void bmcoco_unplug_cart(void)
+{
+	save_cart_choice("none");
+	ui_update_state(-1, ui_tag_cartridge, 0, NULL);
+	xroar_hard_reset();
+}
+
 static void cart_menu(void)
 {
 	enum { C_NONE = -10, C_FILE = -11, C_RS232 = -12 };
@@ -695,9 +712,7 @@ static void cart_menu(void)
 		if (browse("Load Cartridge", cart_exts, path, sizeof(path)))
 			xroar_load_file_by_type(path, 1);
 	} else if (chosen == C_NONE) {
-		save_cart_choice("none");
-		ui_update_state(-1, ui_tag_cartridge, 0, NULL);
-		xroar_hard_reset();
+		bmcoco_unplug_cart();
 	} else if (chosen >= 0) {
 		struct cart_config *cc = cart_config_by_id(chosen);
 		if (cc != NULL)
@@ -705,6 +720,52 @@ static void cart_menu(void)
 		ui_update_state(-1, ui_tag_cartridge, chosen, NULL);
 		xroar_hard_reset();
 	}
+}
+
+/* ---- For the web UI and screen captures -------------------------------- */
+
+static void copy_name(char *dst, size_t size, const char *src)
+{
+	snprintf(dst, size, "%s", src != NULL ? src : "");
+}
+
+/* What is in the machine (web_requests.c). */
+void bmcoco_media_read(struct bmcoco_media *media)
+{
+	struct cart_config *cc = state.cart_id > 0 ? cart_config_by_id(state.cart_id) : NULL;
+	int i;
+	memset(media, 0, sizeof(*media));
+	for (i = 0; i < BMCOCO_MEDIA_DRIVES; i++) {
+		struct vdisk *disk = disk_in(i);
+		copy_name(media->drive[i], sizeof(media->drive[i]), disk ? disk->filename : NULL);
+	}
+	if (cc != NULL) {
+		copy_name(media->cart, sizeof(media->cart), cc->description ? cc->description : cc->name);
+		if (strcmp(cc->name, "romcart") == 0)
+			copy_name(media->cart_file, sizeof(media->cart_file), cc->rom);
+	}
+	copy_name(media->cassette, sizeof(media->cassette), state.tape_name);
+	for (i = 0; i < BMCOCO_MEDIA_HARD_DISKS; i++)
+		copy_name(media->hard_disk[i], sizeof(media->hard_disk[i]), state.hd_name[i]);
+	cc = hd_cart();
+	if (cc != NULL)
+		copy_name(media->hard_disk_interface, sizeof(media->hard_disk_interface),
+		          cc->description ? cc->description : cc->name);
+}
+
+/* What a screen capture is named after: a cartridge loaded from a file,
+   the disk in drive 0, the tape, or the machine. */
+const char *bmcoco_capture_source(void)
+{
+	struct cart_config *cc = state.cart_id > 0 ? cart_config_by_id(state.cart_id) : NULL;
+	struct vdisk *disk = disk_in(0);
+	if (cc != NULL && strcmp(cc->name, "romcart") == 0 && cc->rom != NULL)
+		return cc->rom;
+	if (disk != NULL && disk->filename != NULL)
+		return disk->filename;
+	if (state.tape_name[0])
+		return state.tape_name;
+	return xroar.machine_config ? xroar.machine_config->name : NULL;
 }
 
 /* ---- Machine ------------------------------------------------------------ */
@@ -1319,7 +1380,7 @@ static void keyboard_menu(void)
 			{"", NULL, OSD_ITEM_LABEL, -1},
 			{"Esc BREAK, Home CLEAR, Alt ALT,", NULL, OSD_ITEM_LABEL, -1},
 			{"Caps Lock/Windows CTRL, F1 F2.", NULL, OSD_ITEM_LABEL, -1},
-			{"F10 Reset, F11 Rate Limit, F12 Menu.", NULL, OSD_ITEM_LABEL, -1},
+			{"F9 Capture, F10 Reset, F12 Menu.", NULL, OSD_ITEM_LABEL, -1},
 		};
 		int chosen = osd_menu("Keyboard", items, sizeof(items) / sizeof(items[0]), &sel);
 		int i;

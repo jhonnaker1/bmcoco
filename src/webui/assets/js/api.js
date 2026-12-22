@@ -18,7 +18,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
 // Modified for BMA800XL from BMC64's src/webui/assets/js/api.js:
-// BMA800XL's request header, without profiles; listDir takes the volume.
+// BMA800XL's request header; BMA800XL's profile calls; listDir takes the
+// volume; drives 1 to 8 and the tape.
 //
 // Modified for BMCoco.
 //
@@ -64,6 +65,12 @@ export const reboot = () => post("/api/reboot", { headers: WEB_HEADER });
 export const shutdown = () => post("/api/shutdown", { headers: WEB_HEADER });
 export const hardReset = () => post("/api/reset");
 export const disableWebUi = () => post("/api/webui/disable");
+export async function takeScreenCapture() {
+  const r = await check(await fetch("/api/screen-capture", {
+    method: "POST", headers: WEB_HEADER,
+  }));
+  return r.text();
+}
 
 // ---- files ----
 
@@ -86,8 +93,33 @@ export const deleteFile = (vol, path, { recursive = false } = {}) =>
   post("/api/fs/delete?" + fsQuery(vol, path) + (recursive ? "&recursive=1" : ""),
        recursive ? { headers: WEB_HEADER } : undefined);
 
+// Disks, tapes and programs are autostarted; a cartridge image is plugged
+// in (which resets the machine).
 export const autostart = (vol, path) =>
   post("/api/fs/autostart?" + fsQuery(vol, path));
+
+// ---- media ----
+
+// Insert without a reset or autostart; "drives" in the status shows
+// whether it went in. `unit` is 0 to 3.
+export const attachDisk = (unit, vol, path) =>
+  post("/api/drive/attach?unit=" + unit + "&" + fsQuery(vol, path),
+       { headers: WEB_HEADER });
+export const detachDisk = (unit) =>
+  post("/api/drive/detach?unit=" + unit, { headers: WEB_HEADER });
+// Unplugs the cartridge (none, kept for the next boot) and restarts the
+// machine.
+export const detachCart = () => post("/api/cart/detach", { headers: WEB_HEADER });
+export const attachTape = (vol, path) =>
+  post("/api/tape/attach?" + fsQuery(vol, path), { headers: WEB_HEADER });
+export const detachTape = () => post("/api/tape/detach", { headers: WEB_HEADER });
+// Hard disk `unit` (0 or 1); an IDE interface is plugged in first if no
+// cartridge with hard disks is. Kept for the next boot.
+export const setHardDisk = (unit, vol, path) =>
+  post("/api/hard-disk/attach?unit=" + unit + "&" + fsQuery(vol, path),
+       { headers: WEB_HEADER });
+export const detachHardDisk = (unit) =>
+  post("/api/hard-disk/detach?unit=" + unit, { headers: WEB_HEADER });
 
 // Replace an editable config file with `text`.
 export const saveFile = (vol, path, text) =>

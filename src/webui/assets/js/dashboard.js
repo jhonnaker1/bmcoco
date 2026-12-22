@@ -18,19 +18,22 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
 // Modified for BMA800XL from BMC64's src/webui/assets/js/dashboard.js:
-// BMA800XL's name and version, without profiles; a storage bar for each
-// USB stick.
+// BMA800XL's name and version, the running profile's name only; a storage
+// bar for each USB stick; the Media card (from BMC64's Drives card): the
+// Atari's drives D1: to D8:, cartridge, cassette and hard disk.
 //
-// Modified for BMCoco.
+// Modified for BMCoco: the Media card shows the CoCo's drives 0 to 3,
+// cartridge, cassette and hard disks 0 and 1.
 //
 // Dashboard view and the Pi/system controls: status polling, hardware and
-// storage meters, and the reboot / shut down / hard reset / disable-web-UI
-// actions.
+// storage meters, what is in the machine, and the reboot / shut down / hard
+// reset / disable-web-UI actions.
 //
 
 import { $, fmtUptime, fmtKB } from "./util.js";
 import * as api from "./api.js";
 import { machineDisplayName, setMachine } from "./machine.js";
+import { popupConfirm } from "./popup-dialog.js";
 
 // ---- status polling (polite: back off on failure, pause when hidden) ----
 
@@ -134,6 +137,7 @@ async function pollStatus() {
     $("i-ver").textContent = s.version
       ? "BMCoco " + s.version + (s.git ? " (" + s.git + ")" : "") : "—";
     $("i-uptime").textContent = fmtUptime(s.uptime_secs);
+    renderMedia(s);
 
     if (rebooting) {
       rebooting = false;
@@ -160,6 +164,122 @@ async function pollStatus() {
 
 export function startStatusPolling() {
   pollStatus();
+}
+
+// Poll again shortly, to show the result of a queued request.
+export function pollStatusSoon() {
+  scheduleStatus(800);
+}
+
+// ---- media ----
+
+// The image's name, and where it is ("SD:/disks/games.dsk") for its title.
+function imageName(image) {
+  return image && image.path ? image.path.split("/").pop() : "";
+}
+function imageWhere(image) {
+  return (image.vol ? image.vol + ":" : "") + image.path;
+}
+
+// One row: label, image name (or `none`) with any `tags` ({text, cls})
+// after it, and a button, or an empty cell. `button` is {text, title, ask,
+// run, done}: "ask" asks first and resolves with TRUE to go on.
+function mediaRow(box, label, image, none, button, tags = []) {
+  const unit = document.createElement("span");
+  unit.className = "unit";
+  unit.textContent = label;
+  const img = document.createElement("span");
+  const name = imageName(image);
+  img.className = "img" + (name ? "" : " empty");
+  img.textContent = name || none;
+  if (name) img.title = imageWhere(image);
+  for (const tag of tags) {
+    const t = document.createElement("span");
+    t.className = "tag " + (tag.cls || "");
+    t.textContent = tag.text;
+    img.append(" ", t);
+  }
+  box.append(unit, img);
+  if (button) {
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.textContent = button.text;
+    b.title = button.title;
+    b.addEventListener("click", async () => {
+      if (button.ask && !(await button.ask())) return;
+      mediaRequest(b, button.run, button.done);
+    });
+    box.appendChild(b);
+  } else {
+    box.appendChild(document.createElement("span"));
+  }
+}
+
+function mediaMsg(text, err) {
+  $("media-msg").className = "msg" + (err ? " err" : "");
+  $("media-msg").textContent = text;
+}
+
+// Sends one request; the next status shows its result.
+async function mediaRequest(button, run, done) {
+  button.disabled = true;
+  try {
+    await run();
+    mediaMsg(done);
+  } catch (e) {
+    mediaMsg(e.message, true);
+    button.disabled = false;
+    return;
+  }
+  pollStatusSoon();
+}
+
+// Drives 0 to 3, the cartridge, the cassette and hard disks 0 and 1, from
+// "drives", "cart", "cassette" and "hard_disks" in /api/status (left out
+// by devices too old to have them, which hides the card).
+function renderMedia(s) {
+  const card = $("media-card");
+  card.hidden = !Array.isArray(s.drives);
+  if (card.hidden) return;
+  const box = $("media-list");
+  box.textContent = "";
+
+  for (const d of s.drives) {
+    const label = "Drive " + d.unit;
+    const name = imageName(d);
+    mediaRow(box, label, d, "empty", name && {
+      text: "Eject", title: "Eject " + name + " from " + label.toLowerCase(),
+      run: () => api.detachDisk(d.unit), done: "Ejected " + name + " from " + label.toLowerCase() + ".",
+    });
+  }
+
+  const cart = s.cart || {};
+  mediaRow(box, "Cartridge", null, cart.name || "none", cart.name && {
+    text: "Unplug", title: "Unplug " + cart.name,
+    ask: () => popupConfirm({
+      title: "Unplug " + cart.name + "?",
+      text: "The machine restarts without it, and it stays out after a reboot.",
+      ok: "Unplug",
+    }),
+    run: () => api.detachCart(), done: "Unplugged " + cart.name + ".",
+  });
+
+  const tape = s.cassette || {};
+  const tapeName = imageName(tape);
+  mediaRow(box, "Cassette", tape, "none", tapeName && {
+    text: "Eject", title: "Eject " + tapeName,
+    run: () => api.detachTape(), done: "Ejected " + tapeName + ".",
+  });
+
+  for (const h of s.hard_disks || []) {
+    const label = "Hard disk " + h.unit;
+    const name = imageName(h);
+    const tags = name && h.interface ? [{ text: h.interface, cls: "kind" }] : [];
+    mediaRow(box, label, h, "none", name && {
+      text: "Eject", title: "Eject " + name + " from " + label.toLowerCase(),
+      run: () => api.detachHardDisk(h.unit), done: "Ejected " + name + " from " + label.toLowerCase() + ".",
+    }, tags);
+  }
 }
 
 // A storage bar for the SD card and each USB stick plugged in.
@@ -214,15 +334,22 @@ export async function rebootNow() {
 }
 
 async function doReboot() {
-  if (!confirm("Reboot BMCoco now? Any unsaved emulator state will be lost.")) return;
+  if (!(await popupConfirm({
+    title: "Reboot BMCoco now?",
+    text: "Any unsaved emulator state will be lost.",
+    ok: "Reboot",
+  }))) return;
   await rebootNow();
 }
 
 async function doShutdown() {
-  if (!confirm(
-    "Shut down BMCoco now?\n\n" +
-    "Disk images are saved first. Any other unsaved emulator state is lost, " +
-    "and BMCoco stays off until its power is switched off and on again.")) return;
+  if (!(await popupConfirm({
+    title: "Shut down BMCoco now?",
+    text: "Disk images are saved first. Any other unsaved emulator state is lost, " +
+          "and BMCoco stays off until its power is switched off and on again.",
+    ok: "Shut down",
+    danger: true,
+  }))) return;
   for (const id of ["qa-shutdown", "nav-shutdown", "qa-reboot", "nav-reboot"]) {
     $(id).disabled = true;
   }
@@ -251,8 +378,7 @@ async function doShutdown() {
 }
 
 async function doHardReset() {
-  if (!confirm(
-    "Hard reset the emulated machine now?\n\n")) return;
+  if (!(await popupConfirm({ title: "Hard reset the emulated machine now?", ok: "Hard reset" }))) return;
   $("qa-reset").disabled = true;
   $("action-msg").className = "msg";
   $("action-msg").textContent = "Sending hard reset…";
@@ -267,10 +393,13 @@ async function doHardReset() {
 }
 
 async function disableWebUi() {
-  if (!confirm(
-    "Disable the Web UI now?\n\n" +
-    "The server stops immediately. It starts again after the next reboot " +
-    "unless you also turn it off in the Network menu.")) return;
+  if (!(await popupConfirm({
+    title: "Disable the Web UI now?",
+    text: "The server stops immediately. It starts again after the next reboot " +
+          "unless you also turn it off in the Network menu.",
+    ok: "Disable",
+    danger: true,
+  }))) return;
   $("qa-disable").disabled = true;
   $("action-msg").className = "msg";
   $("action-msg").textContent = "Stopping the Web UI…";
@@ -290,12 +419,33 @@ async function disableWebUi() {
     "reboot unless disabled in the Network menu.";
 }
 
+async function takeScreenCapture() {
+  const button = $("qa-capture");
+  const message = $("action-msg");
+  button.disabled = true;
+  message.className = "msg";
+  message.textContent = "Taking screen capture…";
+  try {
+    const name = await api.takeScreenCapture();
+    const link = document.createElement("a");
+    link.href = "#/screen-captures";
+    link.textContent = "Screen Captures";
+    message.replaceChildren("Saved " + name + ". View ", link, ".");
+  } catch (e) {
+    message.className = "msg err";
+    message.textContent = "Screen capture failed — " + e.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 export function initDashboard() {
   $("qa-reboot").addEventListener("click", doReboot);
   $("nav-reboot").addEventListener("click", doReboot);
   $("qa-shutdown").addEventListener("click", doShutdown);
   $("nav-shutdown").addEventListener("click", doShutdown);
   $("qa-reset").addEventListener("click", doHardReset);
+  $("qa-capture").addEventListener("click", takeScreenCapture);
   $("qa-disable").addEventListener("click", disableWebUi);
 
   document.addEventListener("visibilitychange", () => {

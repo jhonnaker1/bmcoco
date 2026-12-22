@@ -505,6 +505,55 @@ else
     fail timezone "bmcoco.cfg has $(grep '^timezone' "$OUT/timezone/bmcoco.cfg" 2>/dev/null || echo 'no timezone')"
 fi
 
+echo "Screen captures"
+# F9, Print Screen and the web UI: numbered files named after the disk in
+# drive 0, going on from the highest number there, the picture as shown but
+# without the notice of the one before.
+mkdir -p "$OUT/capture/screencaptures"
+head -c 161280 /dev/zero > "$OUT/capture/My Game (1983).dsk"
+touch "$OUT/capture/screencaptures/000007-old.png"
+run capture 60 "$TESTROMS" "" '100 webui disk 0 My Game (1983).dsk\n200 shot shown.ppm\n201 key 0x42 1\n202 key 0x42 0\n210 key 0x46 1\n211 key 0x46 0\n215 shot notice.ppm\n220 webui capture\n300 quit\n'
+for n in 000008 000009 000010; do
+    if size=$(python3 "$HERE/check_png.py" "$OUT/capture/screencaptures/$n-my-game-1983.png" "$OUT/capture/shown.ppm"); then
+        pass "capture: $n-my-game-1983.png is the picture ($size)"
+    else
+        fail capture "$size"
+    fi
+done
+differ capture shown notice
+check_log capture "capture 000010-my-game-1983.png" "the web UI is told the file's name"
+# Turned on its side, the capture is still upright; and with a menu open,
+# a web UI capture closes it and shows the machine's screen.
+run captureturn 60 "$TESTROMS" "rotate=90" '200 key 0x42 1\n201 key 0x42 0\n300 quit\n'
+capture=$(ls "$OUT/captureturn/screencaptures" 2>/dev/null)
+if size=$(python3 "$HERE/check_png.py" "$OUT/captureturn/screencaptures/$capture" "$OUT/capture/shown.ppm"); then
+    pass "captureturn: $capture is upright ($size)"
+else
+    fail captureturn "$size"
+fi
+run capturemenu 60 "$TESTROMS" "" '120 key 0x45 1\n121 key 0x45 0\n150 webui capture\n250 quit\n'
+capture=$(ls "$OUT/capturemenu/screencaptures" 2>/dev/null)
+if size=$(python3 "$HERE/check_png.py" "$OUT/capturemenu/screencaptures/$capture" "$OUT/capture/shown.ppm"); then
+    pass "capturemenu: the menu closed for the capture"
+else
+    fail capturemenu "$size"
+fi
+
+echo "The web UI's media requests"
+mkdir -p "$OUT/media"
+head -c 161280 /dev/zero > "$OUT/media/one.dsk"
+head -c 161280 /dev/zero > "$OUT/media/two.dsk"
+head -c 512 /dev/zero > "$OUT/media/tape.cas"
+# In, then a disk and the tape out; five at once are one too many; and
+# with Drive 0's menu page open (Down, Enter, Enter), which stays open.
+run media 60 "$TESTROMS" "" '100 webui disk 0 one.dsk\n101 webui disk 3 two.dsk\n102 webui tape tape.cas\n105 webui media\n120 webui eject disk 3\n121 webui eject tape\n125 webui media\n130 webui disk 1 none.dsk\n131 webui media\n140 webui eject disk 1\n140 webui eject disk 1\n140 webui eject disk 1\n140 webui eject disk 1\n140 webui eject disk 2\n150 key 0x45 1\n151 key 0x45 0\n160 key 0x51 1\n161 key 0x51 0\n170 key 0x28 1\n171 key 0x28 0\n180 key 0x28 1\n181 key 0x28 0\n200 shot page.ppm\n201 webui eject disk 0\n203 webui media\n210 key 0x51 1\n211 key 0x51 0\n220 shot ejected.ppm\n230 quit\n'
+check_log media "media 0=\[[^]]*one.dsk\] 1=\[\] 2=\[\] 3=\[[^]]*two.dsk\] .*tape=\[[^]]*tape.cas\]" "disks and a tape go in"
+check_log media "frame 12[0-9]: media 0=\[[^]]*one.dsk\] 1=\[\] 2=\[\] 3=\[\] .*tape=\[\]" "and come out"
+check_log media "frame 13[0-9]: media 0=\[[^]]*one.dsk\] 1=\[\]" "a file that isn't there leaves the drive empty"
+check_log media "refused: webui eject disk 2" "a full queue refuses"
+check_log media "frame 20[0-9]: media 0=\[\]" "a disk comes out while a menu is open"
+differ media page ejected
+
 echo "The Network page's clock"
 # Menu, Network, down to Sync Time Now (eight down), a screenshot, Enter, a
 # screenshot: the clock line shows "(syncing)" and is drawn again by itself.

@@ -19,19 +19,24 @@
 //
 // Modified for BMA800XL from BMC64's src/webui/assets/js/files.js: without
 // BASIC programs and profiles; the USB sticks, listed under Files in the
-// sidebar.
+// sidebar; the upload progress in a card in the sidebar; inserting disks
+// and tapes without starting them, as atari800's Disk and Tape menus do;
+// using a hard disk image with the ICD MIO or CSS Black Box.
 //
-// Modified for BMCoco.
+// Modified for BMCoco: CoCo files; drives 0 to 3, the cassette and hard
+// disks 0 and 1.
 //
 // Files view: browse the SD card, upload, download, rename, delete, create
-// folders, autostart, and open the config-file editor. Each row has one
-// "Actions" button that opens a menu of what applies to that entry;
+// folders, autostart, insert disks, tapes and hard disks (from BMA800XL),
+// and open the config-file editor. Each row has one "Actions" button that
+// opens a menu of what applies to that entry;
 // clicking the name does the most common one (open a folder, run, edit).
 //
 
-import { $, fmtBytes, normPath, parentPath } from "./util.js";
+import { $, fmtBytes, normPath, parentPath, tableSort } from "./util.js";
 import * as api from "./api.js";
 import { openEditor } from "./editor.js";
+import { popupAsk, popupConfirm } from "./popup-dialog.js";
 import { toggleMenu } from "./menu.js";
 import { canRun } from "./machine.js";
 
@@ -58,10 +63,17 @@ function isRunnable(name) {
   return canRun(extOf(name));
 }
 
+// Disk, tape and hard disk images that can also be put in a drive without
+// starting them (the menu's Disks, Cassette and Hard Disks).
+const DISK_TYPES = new Set(["dsk", "vdk", "jvc", "os9", "dmk"]);
+const TAPE_TYPES = new Set(["cas", "c10", "k7"]);
+const CART_TYPES = new Set(["ccc", "rom"]);
+const HARD_DISK_TYPES = new Set(["ide", "vhd", "img", "hdd", "os9", "dsk"]);
+
 // Disks, tapes and programs are autostarted, like the menu's Run a Program;
 // a cartridge image is plugged in (which resets the machine).
 const runVerb = (name) =>
-  ["ccc", "rom"].includes(extOf(name)) ? "Plug in cartridge" : "Autostart";
+  CART_TYPES.has(extOf(name)) ? "Plug in cartridge" : "Autostart";
 
 function fileIcon(name, isDir) {
   if (isDir) return "▸";
@@ -145,6 +157,17 @@ function rowActions(e, path) {
   if (!e.dir && isRunnable(e.name)) {
     items.push({ label: runVerb(e.name), run: () => runFile(path, e.name) });
   }
+  if (!e.dir && DISK_TYPES.has(extOf(e.name))) {
+    items.push({ label: "Insert in drive 0", run: () => insertDisk(0, path, e.name) });
+    items.push({ label: "Insert in drive…", run: () => pickDrive(path, e.name) });
+  }
+  if (!e.dir && TAPE_TYPES.has(extOf(e.name))) {
+    items.push({ label: "Insert in the cassette", run: () => insertTape(path, e.name) });
+  }
+  if (!e.dir && HARD_DISK_TYPES.has(extOf(e.name))) {
+    items.push({ label: "Use as hard disk 0", run: () => useHardDisk(0, path, e.name) });
+    items.push({ label: "Use as hard disk 1", run: () => useHardDisk(1, path, e.name) });
+  }
   if (!e.dir && e.edit) {
     items.push({ label: "Edit…", run: () => editFile(path, e.name) });
   }
@@ -159,6 +182,9 @@ function rowActions(e, path) {
   return items;
 }
 
+// The row's Actions button, for "Insert in drive…" to open the drives under.
+let actionsOwner = null;
+
 function actionsButton(e, path) {
   const items = rowActions(e, path);
   if (!items.length) return null;
@@ -168,7 +194,10 @@ function actionsButton(e, path) {
   b.title = "Actions for " + e.name;
   b.setAttribute("aria-haspopup", "menu");
   b.setAttribute("aria-expanded", "false");
-  b.addEventListener("click", () => toggleMenu(b, items));
+  b.addEventListener("click", () => {
+    actionsOwner = b;
+    toggleMenu(b, items);
+  });
   return b;
 }
 
@@ -178,51 +207,14 @@ const shortTime = (mtime) => mtime.slice(0, 16).replace("T", " ");
 
 // ---- sorting ----
 
-// Each column's first direction: names A–Z, sizes and dates largest and
-// newest first (so new uploads come to the top).
-const SORT_FIRST_DIR = { name: 1, size: -1, mtime: -1 };
-const SORT_STORE = "bma800xl.files.sort";
-
-// Remembered in this browser only; any problem with storage just means
-// sorting by name.
-function loadSort() {
-  try {
-    const s = JSON.parse(localStorage.getItem(SORT_STORE));
-    if (s && SORT_FIRST_DIR[s.key] && (s.dir === 1 || s.dir === -1)) return s;
-  } catch (e) {
-    /* no storage */
-  }
-  return { key: "name", dir: 1 };
-}
-
-let fbSort = loadSort();
-
-function setSort(key, dir) {
-  fbSort = { key, dir };
-  try {
-    localStorage.setItem(SORT_STORE, JSON.stringify(fbSort));
-  } catch (e) {
-    /* no storage */
-  }
-  showSort();
-  if (fbListing) renderListing();
-}
-
-// A header click sorts by that column, or turns the order round if it
-// already does.
-function sortBy(key) {
-  setSort(key, fbSort.key === key ? -fbSort.dir : SORT_FIRST_DIR[key]);
-}
-
-function showSort() {
-  for (const b of document.querySelectorAll(".fb-sort-h")) {
-    const on = b.dataset.sort === fbSort.key;
-    b.parentElement.setAttribute("aria-sort",
-      on ? (fbSort.dir === 1 ? "ascending" : "descending") : "none");
-    b.dataset.arrow = on ? (fbSort.dir === 1 ? "▲" : "▼") : "";
-  }
-  $("fb-sort").value = fbSort.key + ":" + fbSort.dir;
-}
+const { state: fbSort, init: initFileSort } = tableSort({
+  view: "view-files",
+  picker: "fb-sort",
+  storageKey: "bmcoco.files.sort",
+  firstDir: { name: 1, size: -1, mtime: -1 },
+  initial: { key: "name", dir: 1 },
+  onChange: () => { if (fbListing) renderListing(); },
+});
 
 // Folders stay above files; within each, by the chosen column, then by name.
 function compareEntries(a, b) {
@@ -383,7 +375,13 @@ function renderListing() {
 
 // ---- run (autostart) ----
 
+// A cartridge asks first: it resets the machine.
 async function runFile(path, name) {
+  if (CART_TYPES.has(extOf(name)) && !(await popupConfirm({
+    title: "Plug in " + name + "?",
+    text: "The machine restarts with this cartridge.",
+    ok: "Plug in",
+  }))) return;
   $("fb-status").className = "msg";
   $("fb-status").textContent = "Starting " + name + "…";
   try {
@@ -394,6 +392,61 @@ async function runFile(path, name) {
     return;
   }
   $("fb-status").textContent = "Started " + name + ".";
+}
+
+// ---- insert (without starting) ----
+
+// Drives 0 to 3 in a second menu under the same Actions button, opened
+// after the click that chose "Insert in drive…" has finished.
+function pickDrive(path, name) {
+  const button = actionsOwner;
+  const drives = [];
+  for (let unit = 0; unit <= 3; unit++) {
+    drives.push({ label: "Drive " + unit, run: () => insertDisk(unit, path, name) });
+  }
+  setTimeout(() => toggleMenu(button, drives), 0);
+}
+
+async function insertDisk(unit, path, name) {
+  const drive = "drive " + unit;
+  $("fb-status").className = "msg";
+  $("fb-status").textContent = "Inserting " + name + " in " + drive + "…";
+  try {
+    await api.attachDisk(unit, fbVol, path);
+  } catch (e) {
+    showError("Could not insert " + name + " in " + drive + " — " + e.message);
+    return;
+  }
+  $("fb-status").textContent = "Inserted " + name + " in " + drive;
+}
+
+async function insertTape(path, name) {
+  $("fb-status").className = "msg";
+  $("fb-status").textContent = "Inserting " + name + " in the cassette…";
+  try {
+    await api.attachTape(fbVol, path);
+  } catch (e) {
+    showError("Could not insert " + name + " in the cassette — " + e.message);
+    return;
+  }
+  $("fb-status").textContent = "Inserted " + name + " in the cassette";
+}
+
+// Hard disk 0 or 1, as the menu's Hard Disks page: an IDE interface is
+// plugged in first if no cartridge with hard disks is (which resets the
+// machine). Kept for the next boot.
+async function useHardDisk(unit, path, name) {
+  $("fb-status").className = "msg";
+  $("fb-status").textContent = "Setting hard disk " + unit + "…";
+  try {
+    await api.setHardDisk(unit, fbVol, path);
+  } catch (e) {
+    showError("Could not use " + name + " as hard disk " + unit + " — " + e.message);
+    return;
+  }
+  // It needs HDB-DOS or YA-DOS in roms; the Dashboard shows what went in.
+  $("fb-status").textContent = "Asked for " + name + " as hard disk " + unit +
+    ". If the Dashboard's Media doesn't show it, the log says why.";
 }
 
 // ---- edit ----
@@ -414,11 +467,13 @@ async function editFile(path, name) {
 // ---- delete ----
 
 async function deleteEntry(path, name, isDir) {
-  const question = isDir
-    ? "Delete the folder “" + name + "” and everything in it?\n\n" +
-      "Detach any disk image inside it first. This cannot be undone."
-    : "Delete “" + name + "”?\n\nThis cannot be undone.";
-  if (!confirm(question)) return;
+  const ok = await popupConfirm(isDir
+    ? { title: "Delete the folder “" + name + "” and everything in it?",
+        text: "Detach any disk image inside it first. This cannot be undone.",
+        ok: "Delete", danger: true }
+    : { title: "Delete “" + name + "”?", text: "This cannot be undone.",
+        ok: "Delete", danger: true });
+  if (!ok) return;
   $("fb-status").className = "msg";
   $("fb-status").textContent = "Deleting " + name + "…";
   try {
@@ -442,9 +497,7 @@ function showError(text) {
 }
 
 async function makeFolder() {
-  const input = prompt("New folder name:");
-  if (input === null) return;
-  const name = input.trim();
+  const name = await popupAsk({ title: "New folder", label: "Name", ok: "Create" });
   if (!name) return;
   if (hasSlash(name) || /^\.+$/.test(name)) {
     showError("“" + name + "” is not a valid folder name.");
@@ -463,9 +516,9 @@ async function makeFolder() {
 }
 
 async function renameEntry(path, name) {
-  const input = prompt("Rename “" + name + "” to:", name);
-  if (input === null) return;
-  const newName = input.trim();
+  const newName = await popupAsk({
+    title: "Rename “" + name + "”", label: "New name", value: name, ok: "Rename",
+  });
   if (!newName || newName === name) return;
   if (hasSlash(newName) || /^\.+$/.test(newName)) {
     showError("“" + newName + "” is not a valid name.");
@@ -485,13 +538,20 @@ async function renameEntry(path, name) {
 
 // ---- upload ----
 
+// The sidebar's upload card: the file, how far it has got, and where to.
+function showProgress(file, frac) {
+  const pct = Math.round(frac * 100);
+  $("fb-up-bar").style.width = pct + "%";
+  $("fb-up-progress").setAttribute("aria-valuenow", pct);
+  $("fb-up-size").textContent = fmtBytes(file.size * frac) + " of " + fmtBytes(file.size);
+  $("fb-up-pct").textContent = pct + "%";
+}
+
 function uploadOne(file, overwrite) {
+  showProgress(file, 0);
   return api.upload(fbVol, normPath(fbPath + "/" + file.name), file, {
     overwrite,
-    onProgress: (frac) => {
-      $("fb-status").textContent =
-        "Uploading " + file.name + " — " + Math.round(frac * 100) + "%";
-    },
+    onProgress: (frac) => showProgress(file, frac),
   });
 }
 
@@ -502,7 +562,10 @@ async function uploadWithRetry(file, overwrite) {
     return "ok";
   } catch (e) {
     if (e.conflict && !overwrite) {
-      if (!confirm("“" + file.name + "” already exists here. Overwrite it?")) {
+      if (!(await popupConfirm({
+        title: "“" + file.name + "” already exists here. Overwrite it?",
+        ok: "Overwrite", cancel: "Skip", danger: true,
+      }))) {
         return "skipped";
       }
       await uploadOne(file, true);
@@ -513,7 +576,7 @@ async function uploadWithRetry(file, overwrite) {
 }
 
 // Disables both ways in (the Upload… button and the sidebar drop zone)
-// while an upload runs.
+// while an upload runs; the upload card takes the drop zone's place.
 let uploading = false;
 
 function setUploading(busy) {
@@ -521,7 +584,8 @@ function setUploading(busy) {
   $("fb-upload").disabled = busy;
   $("fb-drop-file").disabled = busy;
   $("fb-upload-btn").classList.toggle("disabled", busy);
-  $("fb-drop").classList.toggle("disabled", busy);
+  $("fb-drop").classList.toggle("busy", busy);
+  $("fb-upcard").hidden = !busy;
   $("fb-upload").value = "";
   $("fb-drop-file").value = "";
 }
@@ -531,21 +595,27 @@ async function uploadFiles(fileList) {
   if (!files.length || uploading) return;
 
   const clashes = files.filter((f) => fbNames.has(f.name));
-  if (clashes.length && !confirm(
-      "These file" + (clashes.length === 1 ? "" : "s") +
-      " already exist here and will be overwritten:\n\n" +
-      clashes.map((f) => f.name).join("\n") + "\n\nContinue?")) {
+  if (clashes.length && !(await popupConfirm({
+    title: (clashes.length === 1 ? "This file already exists" : "These files already exist") +
+           " here and will be overwritten",
+    text: clashes.map((f) => f.name).join("\n"),
+    ok: "Overwrite", danger: true,
+  }))) {
     $("fb-upload").value = "";
     $("fb-drop-file").value = "";
     return;
   }
   const overwriteNames = new Set(clashes.map((f) => f.name));
 
+  $("fb-up-dest").textContent = $("fb-drop-dest").textContent;
   setUploading(true);
   $("fb-status").className = "msg";
   let done = 0;
   let skipped = 0;
-  for (const f of files) {
+  for (const [i, f] of files.entries()) {
+    $("fb-up-name").textContent = f.name;
+    $("fb-up-name").title = f.name;
+    $("fb-up-count").textContent = files.length > 1 ? (i + 1) + " of " + files.length : "";
     try {
       const result = await uploadWithRetry(f, overwriteNames.has(f.name));
       if (result === "skipped") skipped++;
@@ -582,15 +652,7 @@ export function initFiles() {
   dropTarget($("fb-drop"));
   dropTarget($("fb-card"));
 
-  for (const b of document.querySelectorAll(".fb-sort-h")) {
-    b.type = "button";
-    b.addEventListener("click", () => sortBy(b.dataset.sort));
-  }
-  $("fb-sort").addEventListener("change", (e) => {
-    const [key, dir] = e.target.value.split(":");
-    setSort(key, Number(dir));
-  });
-  showSort();
+  initFileSort();
 }
 
 // Files dropped on `el` upload to the current folder. Only file drags are
