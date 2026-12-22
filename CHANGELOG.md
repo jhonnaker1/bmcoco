@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.16 – 2026-12-22
 
 Fixes from the sibling projects and BMA800XL:
 
