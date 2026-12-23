@@ -37,8 +37,8 @@
 # Builds the third party libraries (circle-stdlib: Circle and newlib, and the
 # Circle addons) and then the BMCoco kernel for one board:
 #
-# --skip-patches leaves Circle as it is instead of resetting it and applying
-# src/patches/ again.
+# --skip-patches leaves Circle and circle-newlib as they are instead of
+# resetting them and applying src/patches/ again.
 # Run clean_all.sh first for a completely fresh build, and before building
 # for a different board: the libraries are built for one board at a time.
 #
@@ -174,6 +174,15 @@ else
     git reset -q --hard HEAD
     git clean -q -fd
     for p in "$SRC_DIR"/src/patches/circle_*.diff
+    do
+        echo "  $(basename "$p")"
+        patch -s -p1 < "$p"
+    done
+    # circle-newlib, Circle's C library (its file functions on FatFs).
+    cd "$CIRCLE_STDLIB/libs/circle-newlib"
+    git reset -q --hard HEAD
+    git clean -q -fd
+    for p in "$SRC_DIR"/src/patches/newlib_*.diff
     do
         echo "  $(basename "$p")"
         patch -s -p1 < "$p"

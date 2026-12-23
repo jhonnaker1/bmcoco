@@ -1,3 +1,14 @@
+## Unreleased
+
+- Saving a changed floppy disk holds the CoCo up for less time: the image is
+  written to the SD card in pieces of up to 64 KB, not 512 bytes, and once the
+  drives have been left alone for two seconds (after ten if they stay busy),
+  not every two to three seconds during a long copy. Loading one reads in big
+  pieces too. The log says how long each save took
+- Big hard disk and DriveWire images: moving back in the image no longer
+  follows it through the card's file system from its start (FatFs's fast
+  seek, from BMNeXT)
+
 ## 0.5.17 – 2026-12-22
 
 - The web UI's Profiles page can edit the files of profiles other than Main

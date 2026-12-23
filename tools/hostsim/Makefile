@@ -45,6 +45,10 @@ $(OUT)/xroar/%.o: $(XROAR)/src/%.c $(ROOT)/src/port/config.h
 	@mkdir -p $(dir $@)
 	@$(CC) $(CFLAGS) -w -c -o $@ $<
 
+# As in the kernel's Makefile
+$(OUT)/xroar/vdisk.o: CFLAGS += -include $(ROOT)/src/port/vdisk_fopen.h
+$(OUT)/xroar/vdisk.o $(OUT)/port/platform.o: $(ROOT)/src/port/vdisk_fopen.h
+
 $(OUT)/port/%.o: $(ROOT)/src/port/%.c $(ROOT)/src/port/config.h $(ROOT)/src/port/bmcoco.h \
                  $(ROOT)/src/port/osd.h $(ROOT)/src/port/web_requests.h $(ROOT)/src/host.h
 	@mkdir -p $(dir $@)

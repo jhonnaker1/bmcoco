@@ -69,8 +69,10 @@ To move to a new release:
 
 circle-stdlib is a submodule in `third_party/circle-stdlib`, pinned to the
 same revision BMC64 uses. `make_all.sh` applies the patches in `src/patches/`
-to Circle before building:
+to Circle and circle-newlib before building:
 
+- `circle_fatfs_fastseek_patch.diff` and `newlib_fastseek_patch.diff` turn on
+  FatFs's fast seek for big disk images
 - `circle_sysconfig_patch.diff` enables multi-core and the USB FIQ
 - `circle_linux_bug_patch.diff` turns off `BUG_ON`, whose checks in Circle's
   Linux emulation (used by VCHIQ for display and sound) only allow core 0;

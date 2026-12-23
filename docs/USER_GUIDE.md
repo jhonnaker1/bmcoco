@@ -20,9 +20,10 @@ seconds and can be switched off at any time.
 | `profiles/`       | Profiles (made by the first one, see Profiles)            |
 | `firmware/`      | Wi-Fi firmware                                              |
 
-Changed disk images are written back to the card two seconds after the CoCo
-last wrote to them (the first time, the original is kept as `.bak`). Wait
-that long after saving before switching off.
+Changed disk images are written back to the card once the drives have been
+left alone for two to three seconds, or about ten seconds after a change if
+they stay busy (the first time, the original is kept as `.bak`). Wait until
+the drives have been quiet for a few seconds before switching off.
 
 ## USB sticks
 
@@ -35,8 +36,8 @@ plugged in is USB:, the next USB2:, and so on.
 
 Pulling a stick out ejects the floppy disks, hard disks, DriveWire disks and
 tape loaded from it (cartridges stay; they are in memory). Changes to a
-floppy are written to the stick two seconds after the CoCo last wrote, as on
-the card, so wait that long before pulling it out. A hard disk or DriveWire
+floppy are written to the stick when they would be to the card, so wait until
+the drives have been quiet for a few seconds before pulling it out. A hard disk or DriveWire
 disk on a stick, kept in `bmcoco.cfg`, comes back at the next boot if the
 stick is in.
 

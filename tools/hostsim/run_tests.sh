@@ -820,6 +820,33 @@ PYEOF
         fail disk_rnf "no error shown (red $red; see out/disk_rnf/rnf.ppm)"
     fi
 
+    echo "Changed floppy disks saved"
+    # DSKO$ writes track 1's sector 1 once: the image has it a few seconds
+    # later, with no eject. Then writes all the time, for 20 s: the image is
+    # saved every ten seconds, not every two or three.
+    mkdir -p "$OUT/disk_save" "$OUT/disk_busy"
+    for t in disk_save disk_busy; do
+        python3 -c "open('$OUT/$t/blank.dsk','wb').write(b'\\xff'*35*18*256)"
+        printf 'machine coco2bus\n' > "$OUT/$t/xroar.conf"
+    done
+    run disk_save 60 "$BMCOCO_ROMS" "" '100 webui disk 0 blank.dsk\n300 type 10 CLEAR 600:A$=STRING$(128,65)\\n\n500 type 20 DSKO$ 0,1,1,A$,A$\\n\n700 type RUN\\n\n1100 quit\n'
+    run disk_busy 60 "$BMCOCO_ROMS" "" '100 webui disk 0 blank.dsk\n300 type 10 CLEAR 600:A$=STRING$(128,65)\\n\n500 type 20 DSKO$ 0,1,1,A$,A$:GOTO 20\\n\n700 type RUN\\n\n2100 quit\n'
+    for t in disk_save disk_busy; do
+        if python3 -c "import sys; d = open(sys.argv[1], 'rb').read(); sys.exit(0 if d == b'\\xff' * 4608 + b'A' * 256 + b'\\xff' * (161280 - 4864) else 1)" "$OUT/$t/blank.dsk"; then
+            pass "$t: the sector is in the image, the rest unchanged"
+        else
+            fail "$t" "the image isn't as written (see out/$t/log.txt)"
+        fi
+    done
+    saves=$(grep -c "Floppy disks: changes written" "$OUT/disk_save/log.txt")
+    [ "$saves" -eq 1 ] && pass "disk_save: saved once" || fail disk_save "saved $saves times"
+    saves=$(grep -c "Floppy disks: changes written" "$OUT/disk_busy/log.txt")
+    if [ "$saves" -ge 1 ] && [ "$saves" -le 2 ]; then
+        pass "disk_busy: saved every ten seconds while busy ($saves in 23 s)"
+    else
+        fail disk_busy "saved $saves times in 23 s"
+    fi
+
     echo "Hard disk and DriveWire activity"
     # A stand-in HDB-DOS (make_activity_test.py), which Extended BASIC runs
     # as it boots, reads IDE drive 0 sector 7, then a sector past the end of

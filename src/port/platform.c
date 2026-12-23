@@ -54,6 +54,8 @@
 #include "events.h"
 #include "hkbd.h"
 #include "activity.h"
+#include "vdisk_fopen.h"
+#undef fopen
 #include "joystick.h"
 #include "logging.h"
 #include "machine.h"
@@ -1252,9 +1254,27 @@ static void choose_machine(void)
 
 /* XRoar writes disk images back only when they're ejected, and the SD
    card's file system caches what it can. Since the Pi can be switched off
-   at any time, write changed disks once they have been left alone for two
-   seconds, and push everything out to the card. */
+   at any time, write changed disks once the drives have been left alone for
+   two seconds, or ten seconds after the change if they stay busy (the CoCo
+   waits while a whole image is written), and push everything out to the
+   card. */
+#define DISK_SAVE_IDLE  2.0
+#define DISK_SAVE_LATEST 10.0
 static double disk_dirty_since;
+
+/* XRoar reads and writes the images a sector at a time, and the C library's
+   own buffer is 512 bytes: an SD card takes 2 to 3 ms for each write, and
+   little more for many sectors at once. vdisk.c opens them here
+   (vdisk_fopen.h). Without the memory for it, the buffer stays small. */
+#define DISK_FILE_BUFFER (64 * 1024)
+
+FILE *bmcoco_disk_fopen(const char *path, const char *mode)
+{
+	FILE *f = fopen(path, mode);
+	if (f != NULL)
+		setvbuf(f, NULL, _IOFBF, DISK_FILE_BUFFER);
+	return f;
+}
 
 static int disks_dirty(void)
 {
@@ -1276,9 +1296,13 @@ static void sync_files(int force)
 		double now = host_time();
 		if (disk_dirty_since == 0.0)
 			disk_dirty_since = now;
-		if (force || now - disk_dirty_since >= 2.0) {
+		if (force || now - disk_dirty_since >= DISK_SAVE_LATEST
+		    || (now - disk_dirty_since >= DISK_SAVE_IDLE
+		        && now - da_last >= DISK_SAVE_IDLE)) {
 			vdrive_flush(xroar.vdrive_interface);
 			disk_dirty_since = 0.0;
+			LOG_PRINT("Floppy disks: changes written in %d ms\n",
+			          (int) ((host_time() - now) * 1000.0 + 0.5));
 		}
 	} else {
 		disk_dirty_since = 0.0;

@@ -109,6 +109,10 @@ $(BUILD)/xroar/%.o: $(XROAR)/src/%.c src/port/config.h
 	@echo "  CC    $<"
 	@$(CC) $(CFLAGS) $(XROAR_CFLAGS) -c -o $@ $<
 
+# Floppy disk images are read and written in big pieces (vdisk_fopen.h).
+$(BUILD)/xroar/vdisk.o: XROAR_CFLAGS += -include src/port/vdisk_fopen.h
+$(BUILD)/xroar/vdisk.o: src/port/vdisk_fopen.h
+
 $(BUILD)/portalib/%.o: $(XROAR)/portalib/%.c src/port/config.h
 	@mkdir -p $(dir $@)
 	@echo "  CC    $<"
