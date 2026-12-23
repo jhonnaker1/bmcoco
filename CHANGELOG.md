@@ -5,6 +5,10 @@
   drives have been left alone for two seconds (after ten if they stay busy),
   not every two to three seconds during a long copy. Loading one reads in big
   pieces too. The log says how long each save took
+- Hard disk (IDE, and the NX32's and MOOH's SD card) and DriveWire images are
+  read ahead, and writes that follow one another are gathered for up to a
+  tenth of a second and written together, so the CoCo waits for the SD card
+  less (from BMNeXT). The log says every 30 seconds how long it waited
 - Big hard disk and DriveWire images: moving back in the image no longer
   follows it through the card's file system from its start (FatFs's fast
   seek, from BMNeXT)

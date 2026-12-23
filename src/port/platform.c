@@ -54,6 +54,7 @@
 #include "events.h"
 #include "hkbd.h"
 #include "activity.h"
+#include "imgfile.h"
 #include "vdisk_fopen.h"
 #undef fopen
 #include "joystick.h"
@@ -371,7 +372,8 @@ static void measure_load(double now)
 		          load_avg * period * 1000.0);
 	}
 
-	/* Every 30 seconds in the log: how busy the Pi is. */
+	/* Every 30 seconds in the log: how busy the Pi is, and how long it
+	   waited for hard disk and DriveWire images. */
 	if (stats_start == 0.0)
 		stats_start = now;
 	if (now - stats_start >= 30.0 && stats_frames > 0) {
@@ -379,6 +381,7 @@ static void measure_load(double now)
 		          "%u of %u frames late%s\n", stats_sum * 100.0 / stats_frames,
 		          stats_max * 100.0, stats_late, stats_frames,
 		          overloaded ? " (timer paced)" : "");
+		imgfile_report();
 		stats_start = now;
 		stats_sum = stats_max = 0.0;
 		stats_frames = stats_late = 0;
@@ -1307,6 +1310,8 @@ static void sync_files(int force)
 	} else {
 		disk_dirty_since = 0.0;
 	}
+	imgfile_flush();
+	imgfile_expire();
 	fflush(NULL);
 	for (fd = 3; fd < 20; fd++)
 		fsync(fd);
@@ -1388,6 +1393,7 @@ void bmcoco_idle(void)
 {
 	double now = host_time();
 	feed_silence();
+	imgfile_tick();
 	if (now - last_sync_time >= 1.0) {
 		last_sync_time = now;
 		sync_files(FALSE);
@@ -1839,6 +1845,7 @@ void bmcoco_main(void)
 		bmcoco_becker_frame();
 		bmcoco_rs232_frame();
 		bmcoco_hires_frame();
+		imgfile_tick();
 		pace();
 
 		now = host_time();

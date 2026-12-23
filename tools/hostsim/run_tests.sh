@@ -639,6 +639,15 @@ echo "Missing ROMs are named by their files"
 run cp400 60 "$TESTROMS" "machine=cp400" '100 quit\n'
 check_log cp400 "ROMs not found: cp400bas.rom, cp400extbas.rom" "a CP-400 without its ROMs names them"
 
+echo "Hard disk and DriveWire images"
+mkdir -p "$OUT/imgfile"
+if (cd "$OUT/imgfile" && "$HERE/build/imgfile_test" > log.txt 2>&1); then
+    grep "^PASS" "$OUT/imgfile/log.txt"
+else
+    grep "^FAIL" "$OUT/imgfile/log.txt"
+    fail imgfile "see out/imgfile/log.txt"
+fi
+
 echo "Hard disks"
 # A card with a stand-in HDB-DOS ROM and a blank hard disk image. Menu,
 # Hard Disks (down two), Drive 0, the disks folder, the image: the IDE

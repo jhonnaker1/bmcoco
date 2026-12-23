@@ -38,7 +38,7 @@ ZLIB_OBJS := $(addprefix third_party/zlib/,adler32.o crc32.o zutil.o deflate.o t
 OBJS = src/main.o src/kernel.o src/logging.o src/options.o src/settings.o \
        src/profiles/profile_boot.o src/profiles/profile_kv.o src/profiles/profile_store.o \
        src/port/platform.o src/port/joystick.o src/port/menu.o src/port/osd.o \
-       src/port/activity.o src/port/becker.o src/port/cartbus.o src/port/dwserver.o src/port/hires.o src/port/rs232.o src/port/netcall.o src/port/posix_extra.o src/port/fswrap.o \
+       src/port/activity.o src/port/becker.o src/port/cartbus.o src/port/dwserver.o src/port/hires.o src/port/imgfile.o src/port/rs232.o src/port/netcall.o src/port/posix_extra.o src/port/fswrap.o \
        src/port/screen_capture.o src/port/screen_capture_name.o src/port/web_requests.o \
        src/port/menu_profiles.o src/port/profile_summary.o \
        src/network.o src/network_time_sync.o \
@@ -112,6 +112,9 @@ $(BUILD)/xroar/%.o: $(XROAR)/src/%.c src/port/config.h
 # Floppy disk images are read and written in big pieces (vdisk_fopen.h).
 $(BUILD)/xroar/vdisk.o: XROAR_CFLAGS += -include src/port/vdisk_fopen.h
 $(BUILD)/xroar/vdisk.o: src/port/vdisk_fopen.h
+# So are hard disk images (imgfile.c).
+$(BUILD)/xroar/blockdev.o: XROAR_CFLAGS += -include src/port/blockdev_files.h
+$(BUILD)/xroar/blockdev.o: src/port/blockdev_files.h src/port/imgfile.h
 
 $(BUILD)/portalib/%.o: $(XROAR)/portalib/%.c src/port/config.h
 	@mkdir -p $(dir $@)

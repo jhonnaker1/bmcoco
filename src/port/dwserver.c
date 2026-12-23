@@ -56,6 +56,8 @@
 #include <time.h>
 
 #include "dwserver.h"
+#include "fs.h"
+#include "imgfile.h"
 #include "logging.h"
 
 #include "../host.h"
@@ -209,9 +211,9 @@ static int read_sector(int drive, unsigned lsn, uint8_t *data)
 		return E_NOTRDY;
 	if ((long) lsn >= d->sectors)
 		return E_EOF;
-	if (fseeko(d->f, (off_t) d->header + (off_t) lsn * SECTOR, SEEK_SET) != 0)
+	if (imgfile_seek(d->f, (off_t) d->header + (off_t) lsn * SECTOR, SEEK_SET) != 0)
 		return E_READ;
-	if (fread(data, 1, SECTOR, d->f) != SECTOR)
+	if (imgfile_read(data, 1, SECTOR, d->f) != SECTOR)
 		return E_READ;
 	return E_OK;
 }
@@ -223,9 +225,9 @@ static int write_sector(int drive, unsigned lsn, const uint8_t *data)
 		return E_NOTRDY;
 	if (d->read_only)
 		return E_WRPROT;
-	if (fseeko(d->f, (off_t) d->header + (off_t) lsn * SECTOR, SEEK_SET) != 0)
+	if (imgfile_seek(d->f, (off_t) d->header + (off_t) lsn * SECTOR, SEEK_SET) != 0)
 		return E_WRITE;
-	if (fwrite(data, 1, SECTOR, d->f) != SECTOR || fflush(d->f) != 0)
+	if (imgfile_write(data, 1, SECTOR, d->f) != SECTOR)
 		return E_WRITE;
 	if ((long) lsn >= d->sectors)
 		d->sectors = (long) lsn + 1;
@@ -860,21 +862,20 @@ int dwserver_set_drive(int drive, const char *path)
 		return 0;
 	d = &drives[drive];
 	if (d->f != NULL)
-		fclose(d->f);
+		imgfile_close(d->f);
 	free(d->path);
 	*d = (struct drive){0};
 	if (path == NULL || path[0] == '\0')
 		return 1;
-	d->f = fopen(path, "r+b");
+	d->f = imgfile_open(path, "r+b");
 	if (d->f == NULL) {
-		d->f = fopen(path, "rb");
+		d->f = imgfile_open(path, "rb");
 		d->read_only = 1;
 	}
 	if (d->f == NULL)
 		return 0;
 	d->path = strdup(path);
-	fseeko(d->f, 0, SEEK_END);
-	size = ftello(d->f);
+	size = fs_file_size(d->f);
 	if (size < 0)
 		size = 0;
 	d->header = (long) (size % SECTOR);

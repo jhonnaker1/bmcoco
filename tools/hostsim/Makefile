@@ -24,7 +24,7 @@ OUT := build
 OBJS := $(addprefix $(OUT)/portalib/,$(XROAR_PORTALIB_SRCS:.c=.o)) \
         $(addprefix $(OUT)/xroar/,$(XROAR_SRCS:.c=.o)) \
         $(OUT)/port/platform.o $(OUT)/port/joystick.o $(OUT)/port/menu.o \
-        $(OUT)/port/osd.o $(OUT)/port/activity.o $(OUT)/port/becker.o $(OUT)/port/cartbus.o $(OUT)/port/dwserver.o $(OUT)/port/hires.o $(OUT)/port/rs232.o $(OUT)/port/netcall.o $(OUT)/port/posix_extra.o \
+        $(OUT)/port/osd.o $(OUT)/port/activity.o $(OUT)/port/becker.o $(OUT)/port/cartbus.o $(OUT)/port/dwserver.o $(OUT)/port/hires.o $(OUT)/port/imgfile.o $(OUT)/port/rs232.o $(OUT)/port/netcall.o $(OUT)/port/posix_extra.o \
         $(OUT)/port/screen_capture.o $(OUT)/port/screen_capture_name.o $(OUT)/port/web_requests.o \
         $(OUT)/port/menu_profiles.o $(OUT)/port/profile_summary.o \
         $(addprefix $(OUT)/bmcoco/,settings.o profiles/profile_boot.o profiles/profile_kv.o profiles/profile_store.o sdcard/sd_fs_file.o) \
@@ -32,7 +32,11 @@ OBJS := $(addprefix $(OUT)/portalib/,$(XROAR_PORTALIB_SRCS:.c=.o)) \
         $(addprefix $(OUT)/zlib/,adler32.o crc32.o zutil.o deflate.o trees.o) \
         $(OUT)/host_sim.o $(OUT)/live.o
 
-all: $(OUT)/bmcoco_sim
+all: $(OUT)/bmcoco_sim $(OUT)/imgfile_test
+
+$(OUT)/imgfile_test: imgfile_test.c $(ROOT)/src/port/imgfile.c $(ROOT)/src/port/imgfile.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -Wall -Wextra -o $@ $<
 
 $(OUT)/bmcoco_sim: $(OBJS)
 	$(CC) -o $@ $(OBJS) -lm
@@ -48,6 +52,9 @@ $(OUT)/xroar/%.o: $(XROAR)/src/%.c $(ROOT)/src/port/config.h
 # As in the kernel's Makefile
 $(OUT)/xroar/vdisk.o: CFLAGS += -include $(ROOT)/src/port/vdisk_fopen.h
 $(OUT)/xroar/vdisk.o $(OUT)/port/platform.o: $(ROOT)/src/port/vdisk_fopen.h
+$(OUT)/xroar/blockdev.o: CFLAGS += -include $(ROOT)/src/port/blockdev_files.h
+$(OUT)/xroar/blockdev.o: $(ROOT)/src/port/blockdev_files.h
+$(OUT)/xroar/blockdev.o $(OUT)/port/platform.o $(OUT)/port/dwserver.o $(OUT)/port/imgfile.o: $(ROOT)/src/port/imgfile.h
 
 $(OUT)/port/%.o: $(ROOT)/src/port/%.c $(ROOT)/src/port/config.h $(ROOT)/src/port/bmcoco.h \
                  $(ROOT)/src/port/osd.h $(ROOT)/src/port/web_requests.h $(ROOT)/src/host.h

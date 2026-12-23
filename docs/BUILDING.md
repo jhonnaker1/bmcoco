@@ -183,6 +183,7 @@ with `tools/gen_webui_assets.py` whenever an asset changes.
 | `src/port/fswrap.c`          | `stat()` of the SD card's root, which FatFs can't do (`--wrap=stat`) |
 | `src/port/config.h`          | XRoar's build configuration                 |
 | `src/port/xroar.mk`          | Which XRoar sources are built               |
+| `src/port/imgfile.c`         | Hard disk and DriveWire images read and written in big pieces (XRoar's `blockdev.c` by way of `blockdev_files.h`) |
 | `src/port/vdisk_fopen.h`     | Has XRoar's `vdisk.c` read and write floppy disk images in big pieces |
 | `src/patches/`               | Changes applied to Circle and circle-newlib by `make_all.sh` |
 | `sdcard/`                    | Files for the SD card                       |
