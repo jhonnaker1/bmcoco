@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.18 – 2026-12-23
 
 - Saving a changed floppy disk holds the CoCo up for less time: the image is
   written to the SD card in pieces of up to 64 KB, not 512 bytes, and once the
